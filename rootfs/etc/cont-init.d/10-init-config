@@ -1,0 +1,3 @@
+#!/command/with-contenv sh
+set -eu
+exec /app/s5m-mihomo init-config
