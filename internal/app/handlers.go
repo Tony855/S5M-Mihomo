@@ -3,7 +3,6 @@ package app
 import (
 	"encoding/json"
 	"fmt"
-	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -387,24 +386,14 @@ func (a *App) handleDownloadBackup(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 401, "登录已失效")
 		return
 	}
-	w.Header().Set("Content-Disposition", "attachment; filename=s5m_backup.db")
-	http.ServeFile(w, r, a.cfg.DBPath)
-}
-
-func (a *App) handleRestoreBackup(w http.ResponseWriter, r *http.Request) {
-	file, _, err := r.FormFile("file")
+	snapshot, err := createSQLiteSnapshot(a.store, a.cfg.BackupDir, "download")
 	if err != nil {
-		writeErr(w, 400, "上传失败")
+		writeErr(w, http.StatusInternalServerError, "创建一致性数据库备份失败")
 		return
 	}
-	defer file.Close()
-	tmp := "/tmp/restore.db"
-	out, _ := os.Create(tmp)
-	defer out.Close()
-	io.Copy(out, file)
-	a.store.db.Close()
-	os.Rename(tmp, a.cfg.DBPath)
-	writeJSON(w, 200, map[string]string{"message": "已覆盖，请重启面板"})
+	defer os.Remove(snapshot)
+	w.Header().Set("Content-Disposition", "attachment; filename=s5m_backup.db")
+	http.ServeFile(w, r, snapshot)
 }
 
 func (a *App) handleSubscribe(w http.ResponseWriter, r *http.Request) {

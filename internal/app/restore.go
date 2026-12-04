@@ -1,0 +1,236 @@
+package app
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+)
+
+const maxRestoreUpload = 64 << 20
+
+var restoreMu sync.Mutex
+
+var requiredBackupColumns = map[string][]string{
+	"users": {"id", "username", "password_hash", "role", "enabled"},
+	"proxies": {"id", "name", "mode", "type", "server", "port", "source_cidr", "config_json", "enabled"},
+	"config_versions": {"id", "version", "sha256", "yaml_text", "status", "created_at"},
+	"settings": {"key", "value"},
+}
+
+func sqliteFileURI(path string, readOnly bool) string {
+	u := url.URL{Scheme: "file", Path: filepath.ToSlash(path)}
+	if readOnly {
+		u.RawQuery = "mode=ro"
+	}
+	return u.String()
+}
+
+func validateBackupDatabase(path string) error {
+	db, err := sql.Open("sqlite", sqliteFileURI(path, true))
+	if err != nil {
+		return fmt.Errorf("打开备份数据库失败: %w", err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+
+	var integrity string
+	if err := db.QueryRow("PRAGMA integrity_check").Scan(&integrity); err != nil {
+		return fmt.Errorf("SQLite 完整性检查失败: %w", err)
+	}
+	if integrity != "ok" {
+		return fmt.Errorf("备份数据库完整性检查未通过: %s", integrity)
+	}
+
+	for table, required := range requiredBackupColumns {
+		rows, err := db.Query("PRAGMA table_info(" + table + ")")
+		if err != nil {
+			return fmt.Errorf("检查备份表 %s 失败: %w", table, err)
+		}
+		columns := make(map[string]bool)
+		for rows.Next() {
+			var cid int
+			var name, dataType string
+			var notNull, primaryKey int
+			var defaultValue any
+			if err := rows.Scan(&cid, &name, &dataType, &notNull, &defaultValue, &primaryKey); err != nil {
+				rows.Close()
+				return fmt.Errorf("读取备份表 %s 结构失败: %w", table, err)
+			}
+			columns[name] = true
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return fmt.Errorf("读取备份表 %s 结构失败: %w", table, err)
+		}
+		rows.Close()
+		for _, column := range required {
+			if !columns[column] {
+				return fmt.Errorf("备份数据库缺少必要字段 %s.%s", table, column)
+			}
+		}
+	}
+	var adminCount int
+	if err := db.QueryRow("SELECT COUNT(*) FROM users").Scan(&adminCount); err != nil {
+		return fmt.Errorf("检查管理员账户失败: %w", err)
+	}
+	if adminCount == 0 {
+		return errors.New("备份数据库没有管理员账户，拒绝恢复")
+	}
+	return nil
+}
+
+func quoteSQLiteString(value string) string {
+	return "'" + strings.ReplaceAll(value, "'", "''") + "'"
+}
+
+func createSQLiteSnapshot(store *Store, backupDir, prefix string) (string, error) {
+	if err := os.MkdirAll(backupDir, 0o700); err != nil {
+		return "", fmt.Errorf("创建备份目录失败: %w", err)
+	}
+	path := filepath.Join(backupDir, prefix+"-"+time.Now().UTC().Format("20060102T150405.000000000Z")+".db")
+	if _, err := os.Stat(path); err == nil {
+		return "", fmt.Errorf("备份文件已存在")
+	} else if !os.IsNotExist(err) {
+		return "", err
+	}
+	if _, err := store.db.Exec("PRAGMA wal_checkpoint(FULL)"); err != nil {
+		return "", fmt.Errorf("SQLite WAL checkpoint 失败: %w", err)
+	}
+	if _, err := store.db.Exec("VACUUM INTO " + quoteSQLiteString(path)); err != nil {
+		return "", fmt.Errorf("创建一致性数据库快照失败: %w", err)
+	}
+	if err := os.Chmod(path, 0o600); err != nil {
+		_ = os.Remove(path)
+		return "", err
+	}
+	return path, nil
+}
+
+func restoreDatabase(store *Store, backupDir, uploadedPath string) (string, error) {
+	restoreMu.Lock()
+	defer restoreMu.Unlock()
+
+	if err := validateBackupDatabase(uploadedPath); err != nil {
+		return "", err
+	}
+	backupPath, err := createSQLiteSnapshot(store, backupDir, "pre-restore")
+	if err != nil {
+		return "", err
+	}
+
+	attachSQL := "ATTACH DATABASE " + quoteSQLiteString(uploadedPath) + " AS restore_db"
+	if _, err := store.db.Exec(attachSQL); err != nil {
+		return backupPath, fmt.Errorf("挂载待恢复数据库失败: %w", err)
+	}
+	defer store.db.Exec("DETACH DATABASE restore_db")
+
+	tx, err := store.db.Begin()
+	if err != nil {
+		return backupPath, fmt.Errorf("开始恢复事务失败: %w", err)
+	}
+	rollback := func(cause error) (string, error) {
+		_ = tx.Rollback()
+		return backupPath, cause
+	}
+	statements := []string{
+		"DELETE FROM main.users",
+		"INSERT INTO main.users (id,username,password_hash,role,enabled) SELECT id,username,password_hash,role,enabled FROM restore_db.users",
+		"DELETE FROM main.proxies",
+		"INSERT INTO main.proxies (id,name,mode,type,server,port,source_cidr,config_json,enabled) SELECT id,name,mode,type,server,port,source_cidr,config_json,enabled FROM restore_db.proxies",
+		"DELETE FROM main.config_versions",
+		"INSERT INTO main.config_versions (id,version,sha256,yaml_text,status,created_at) SELECT id,version,sha256,yaml_text,status,created_at FROM restore_db.config_versions",
+		"DELETE FROM main.settings",
+		"INSERT INTO main.settings (key,value) SELECT key,value FROM restore_db.settings",
+	}
+	for _, statement := range statements {
+		if _, err := tx.Exec(statement); err != nil {
+			return rollback(fmt.Errorf("恢复数据库事务失败: %w", err))
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return backupPath, fmt.Errorf("提交数据库恢复事务失败: %w", err)
+	}
+	var integrity string
+	if err := store.db.QueryRow("PRAGMA integrity_check").Scan(&integrity); err != nil || integrity != "ok" {
+		if err == nil {
+			err = fmt.Errorf("integrity_check returned %q", integrity)
+		}
+		return backupPath, fmt.Errorf("恢复后完整性检查失败（恢复前备份已保留）: %w", err)
+	}
+	return backupPath, nil
+}
+
+func (a *App) handleRestoreBackup(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxRestoreUpload+(1<<20))
+	if err := r.ParseMultipartForm(8 << 20); err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			writeErr(w, http.StatusRequestEntityTooLarge, "备份文件超过 64 MiB 限制")
+			return
+		}
+		writeErr(w, http.StatusBadRequest, "上传失败：请使用 multipart/form-data")
+		return
+	}
+	if r.MultipartForm != nil {
+		defer r.MultipartForm.RemoveAll()
+	}
+	file, _, err := r.FormFile("file")
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "上传失败：缺少备份文件")
+		return
+	}
+	defer file.Close()
+
+	tmp, err := os.CreateTemp(filepath.Dir(a.cfg.DBPath), ".s5m-restore-*.db")
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "无法创建临时恢复文件")
+		return
+	}
+	tmpPath := tmp.Name()
+	defer os.Remove(tmpPath)
+	if err := tmp.Chmod(0o600); err != nil {
+		tmp.Close()
+		writeErr(w, http.StatusInternalServerError, "无法设置临时文件权限")
+		return
+	}
+	n, copyErr := io.Copy(tmp, io.LimitReader(file, maxRestoreUpload+1))
+	if copyErr != nil {
+		tmp.Close()
+		writeErr(w, http.StatusBadRequest, "读取备份文件失败")
+		return
+	}
+	if n > maxRestoreUpload {
+		tmp.Close()
+		writeErr(w, http.StatusRequestEntityTooLarge, "备份文件超过 64 MiB 限制")
+		return
+	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		writeErr(w, http.StatusInternalServerError, "写入临时备份文件失败")
+		return
+	}
+	if err := tmp.Close(); err != nil {
+		writeErr(w, http.StatusInternalServerError, "关闭临时备份文件失败")
+		return
+	}
+	if err := validateBackupDatabase(tmpPath); err != nil {
+		writeErr(w, http.StatusBadRequest, "备份文件无效："+err.Error())
+		return
+	}
+	backupPath, err := restoreDatabase(a.store, a.cfg.BackupDir, tmpPath)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "恢复失败，当前数据库未被替换；恢复前备份保存在 "+filepath.Base(backupPath)+"："+err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{
+		"message": "数据库已通过完整性校验并在事务中恢复；恢复前备份已保存为 " + filepath.Base(backupPath),
+	})
+}
