@@ -107,8 +107,6 @@ func (a *App) BuildConfig() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	// The controller's TUN switch controls generated defaults. A saved per-node
-	// YAML remains authoritative and is preserved by syncAuthorizedNodeConfigs.
 	settings, err := a.store.GetSettings()
 	if err != nil {
 		return "", fmt.Errorf("读取 TUN 开关失败: %w", err)
@@ -149,9 +147,6 @@ func (a *App) getOrCreateMihomoSecret(key string) (string, error) {
 	}
 	return secret, nil
 }
-
-// syncAuthorizedNodeConfigs refreshes cached YAML for machines with dedicated tokens.
-// It does not publish or reload the controller's own Mihomo configuration.
 
 
 func buildConfigFromProxies(proxies []Proxy, secret string) (string, error) {
