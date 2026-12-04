@@ -203,6 +203,7 @@ func buildConfigFromProxies(proxies []Proxy, secret string) (string, error) {
 		"DOMAIN-REGEX,^abc.*2222com,REJECT",
 	}
 	seenCIDR := map[string]string{}
+	seenNetworks := make([]*net.IPNet, 0, len(proxies))
 
 	for _, p := range proxies {
 		if p.Mode == "direct" || p.Mode == "reject" {
@@ -238,6 +239,12 @@ func buildConfigFromProxies(proxies []Proxy, secret string) (string, error) {
 			continue
 		}
 
+		for _, previous := range seenNetworks {
+			if previous.Contains(network.IP) || network.Contains(previous.IP) {
+				return "", fmt.Errorf("客户端网段 %q 与 %q 重叠", network.String(), previous.String())
+			}
+		}
+		seenNetworks = append(seenNetworks, network)
 		canonical := network.String()
 		if previous, exists := seenCIDR[canonical]; exists {
 			return "", fmt.Errorf("客户端网段 %q 重复映射到 %q 和 %q", canonical, previous, target)
