@@ -1,0 +1,3 @@
+#!/command/with-contenv sh
+set -eu
+exec /opt/mihomo/mihomo -d /data -f /data/config.yaml
