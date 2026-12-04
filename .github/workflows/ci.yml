@@ -49,8 +49,7 @@ jobs:
           healthy=0
           for i in $(seq 1 45); do if docker exec s5m-mihomo-test wget -q -O - http://127.0.0.1/api/v1/health; then healthy=1; break; fi; sleep 2; done
           test "$healthy" = 1
-          docker exec s5m-mihomo-test s6-svstat /run/service/mihomo
-          docker exec s5m-mihomo-test s6-svstat /run/service/s5m
+          docker exec s5m-mihomo-test sh -c 'ps | grep -E "[m]ihomo -d /data|[s]5m-mihomo serve"'
           docker logs s5m-mihomo-test
           docker rm -f s5m-mihomo-test
       - name: Check RouterOS profile
