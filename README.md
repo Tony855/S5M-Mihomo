@@ -1,3 +1,39 @@
 # S5M-Mihomo
 
-Standalone Mihomo management system: Go administrator control plane + local Mihomo core. Supports linux/amd64 and linux/arm64 image builds.
+Single-image Mihomo management system: Go administrator control plane and Mihomo run in one container, supervised by S6 Overlay. No Go Agent, remote registration, heartbeat, command queue or Agent image.
+
+## Supported platforms
+- `linux/amd64` (RouterOS x86 and standard AMD64)
+- `linux/arm64` (RouterOS ARM64 and standard ARM64)
+
+Image: `ghcr.io/tony855/s5m-mihomo:latest` (multi-architecture manifest).
+
+## One-container process model
+- S6 Overlay `/init` is PID 1.
+- S6 `cont-init.d` initializes SQLite secrets/admin and creates the first Mihomo YAML.
+- `mihomo` and `s5m` are supervised long-running services; S6 restarts either process if it exits.
+- SQLite, active config and backups persist under `/data`.
+
+## Docker Compose
+Set a unique first-start password of at least 12 characters, then run:
+
+```sh
+export S5M_ADMIN_PASSWORD="replace-with-a-long-unique-password"
+docker compose up -d
+```
+
+Management UI: `http://SERVER:8080`; proxy mixed port `7890`; DNS `5353/tcp,udp`. TUN is disabled by default.
+
+## RouterOS
+RouterOS uses VETH, root-dir, envlist and mountlists. The image avoids Docker-only healthchecks, tini, privileged mode and mandatory TUN/device/capability flags. See [docs/ROUTEROS_CONTAINER.md](docs/ROUTEROS_CONTAINER.md). RouterOS owns routing/firewall policy; keep Mihomo TUN disabled.
+
+## Security
+- No default administrator password; first boot requires `S5M_ADMIN_PASSWORD` >= 12 chars.
+- JWT and Mihomo API secrets are generated once and persisted in SQLite.
+- Mihomo controller binds to loopback only.
+- Unmatched traffic defaults to `MATCH,REJECT` (fail closed).
+- Core upgrades are delivered through a new multi-architecture image, not in-place binary mutation.
+- Mihomo and S6 archives are SHA-256 checked during image build.
+
+## Legacy DB migration
+On first startup the app removes Agent authorization settings, Agent-only tables, and the old proxy `machine_code` column. Admin accounts, proxy entries, source CIDRs and config history are preserved. Back up `/data` before upgrading.
