@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	jwt "github.com/golang-jwt/jwt/v5"
 	"golang.org/x/crypto/bcrypt"
 	"gopkg.in/yaml.v3"
 )
