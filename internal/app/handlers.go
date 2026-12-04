@@ -391,21 +391,7 @@ func (a *App) handleDownloadBackup(w http.ResponseWriter, r *http.Request) {
 	http.ServeFile(w, r, a.cfg.DBPath)
 }
 
-func (a *App) handleRestoreBackup(w http.ResponseWriter, r *http.Request) {
-	file, _, err := r.FormFile("file")
-	if err != nil {
-		writeErr(w, 400, "上传失败")
-		return
-	}
-	defer file.Close()
-	tmp := "/tmp/restore.db"
-	out, _ := os.Create(tmp)
-	defer out.Close()
-	io.Copy(out, file)
-	a.store.db.Close()
-	os.Rename(tmp, a.cfg.DBPath)
-	writeJSON(w, 200, map[string]string{"message": "已覆盖，请重启面板"})
-}
+
 
 func (a *App) handleSubscribe(w http.ResponseWriter, r *http.Request) {
 	s, err := a.store.GetSettings()
