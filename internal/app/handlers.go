@@ -12,7 +12,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 	"golang.org/x/crypto/bcrypt"
 	"gopkg.in/yaml.v3"
@@ -530,33 +529,7 @@ func (a *App) handleImportProxies(w http.ResponseWriter, r *http.Request) {
 
 
 
-// agentMachineFromRequest validates the per-machine JWT and confirms its dedicated token is still active.
-
-
-
-
-
-
-
-
-// handleAgentHeartbeat stores authenticated per-Agent runtime telemetry.
-
-
-// 删除指定的机器码
-
-
-// 返回所有已注册的机器码 -> Token 映射
-// 依赖 store 里 settings 表的 agent_machine_<code> 键
-
-
-// agentTokenGenerateMu 防止同一进程内并发请求重复分配同一机器码。
-var agentTokenGenerateMu sync.Mutex
-
-// 为指定机器码分配专属 Token。
-// 已存在的 Token 不会被覆盖；需要更换时应走单独、明确授权的轮换流程。
-
-
-// 保存全局配置并下发给 Agent
+// Save the local Mihomo configuration draft.
 func (a *App) handleSaveConfig(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		ConfigYaml string `json:"config_yaml"`
