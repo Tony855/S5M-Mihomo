@@ -1,0 +1,63 @@
+name: S5M-Mihomo CI
+on:
+  push:
+    branches: [main, migration/remove-go-agent]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.23.x"
+          cache: true
+      - name: Check formatting
+        run: |
+          files="$(gofmt -l .)"
+          if [ -n "$files" ]; then echo "$files"; gofmt -d $files; exit 1; fi
+      - run: go mod download
+      - run: go test -race -count=1 ./...
+      - run: go vet ./...
+      - run: go build -trimpath -o /tmp/s5m-mihomo .
+  image-smoke:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            platform: linux/amd64
+          - arch: arm64
+            platform: linux/arm64
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          load: true
+          tags: s5m-mihomo:${{ matrix.arch }}-test
+      - name: Check bundled processes
+        run: docker run --rm --entrypoint /bin/sh s5m-mihomo:${{ matrix.arch }}-test -c "test -x /init && test -x /app/s5m-mihomo && test -x /opt/mihomo/mihomo && test -x /etc/cont-init.d/10-init-config && test -x /etc/services.d/mihomo/run && test -x /etc/services.d/s5m/run && /opt/mihomo/mihomo -v"
+      - name: Start S6 services and test readiness
+        run: |
+          docker run -d --name s5m-mihomo-test -e S5M_ADMIN_PASSWORD=ci-test-password-12345 -p 18080:80 s5m-mihomo:${{ matrix.arch }}-test
+          healthy=0
+          for i in $(seq 1 45); do if docker exec s5m-mihomo-test wget -q -O - http://127.0.0.1/api/v1/health; then healthy=1; break; fi; sleep 2; done
+          test "$healthy" = 1
+          docker exec s5m-mihomo-test s6-svstat /run/service/mihomo
+          docker exec s5m-mihomo-test s6-svstat /run/service/s5m
+          docker logs s5m-mihomo-test
+          docker rm -f s5m-mihomo-test
+      - name: Check RouterOS profile
+        run: |
+          ! grep -Eq "HEALTHCHECK|tini|privileged:|cap_add:|/dev/net/tun" Dockerfile docker-compose.yml
+          grep -q "linux/amd64" README.md
+          grep -q "linux/arm64" README.md
+          grep -q "tun.enable: false" docs/ROUTEROS_CONTAINER.md
