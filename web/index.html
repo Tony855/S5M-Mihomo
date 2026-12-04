@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>S5M Proxy Service</title>
+<title>S5M-Mihomo 管理系统</title>
 <link rel="stylesheet" href="/vendor/element-plus.css">
 <style>
   :root { --brand: #3b82f6; --bg: #f0f4f8; --card: #fff; --text: #1e293b; --sub: #64748b; --border: #e2e8f0; }
@@ -163,7 +163,6 @@
               <div class="proxy-mobile-row"><div class="proxy-mobile-label">名称</div><div class="proxy-mobile-value"><strong>{{ item.name }}</strong></div></div>
               <div class="proxy-mobile-row"><div class="proxy-mobile-label">类型/模式</div><div class="proxy-mobile-value">{{ item.type }} / {{ item.mode }}</div></div>
               <div class="proxy-mobile-row"><div class="proxy-mobile-label">服务器</div><div class="proxy-mobile-value">{{ item.server }}:{{ item.port }}</div></div>
-              <div class="proxy-mobile-value"><span class="machine-tag">{{ item.machine_code }}</span></div>
               </div>
               <div class="proxy-mobile-actions">
                 <el-button size="small" class="btn-action-edit" @click="openEditProxy(item)">编辑</el-button>
@@ -226,25 +225,21 @@
       </div>
 
       <div v-if="page === 'config'">
-        <div class="card-panel">
-          <div class="card-title">客户端订阅链接</div>
-          <el-input v-model="subUrl" readonly style="margin-bottom: 20px;"><template #prepend>订阅地址</template></el-input>
-          <div class="card-title" style="margin-top: 30px;">节点独立配置 (YAML)</div>
-          <div style="display:flex;gap:10px;align-items:center;margin-bottom:12px;flex-wrap:wrap;">
-            <el-select v-model="selectedConfigNode" placeholder="选择要编辑的节点机器码" filterable style="flex:1;min-width:240px;" @change="loadNodeConfig">
-              <el-option v-for="item in agentEntries" :key="item.code" :label="item.code + (item.online ? '（在线）' : '（离线）')" :value="item.code"></el-option>
-            </el-select>
-            <el-button @click="loadAgentsData">刷新节点</el-button>
-            <el-button @click="loadNodeConfig" :disabled="!selectedConfigNode">重新加载 YAML</el-button>
-          </div>
-          <el-input v-model="configYaml" type="textarea" :rows="18" placeholder="先选择节点，再粘贴或编辑该节点专属的 Mihomo YAML 配置..."></el-input>
-          <div style="display:flex;gap:10px;margin-top:15px;">
-            <el-button type="primary" style="flex:1;" @click="saveNodeConfig" :loading="savingConfig" :disabled="!selectedConfigNode">保存当前节点配置</el-button>
-          </div>
-          <p style="color:var(--sub);font-size:12px;margin-top:10px;">每个机器码独立保存。保存后只有对应节点会获取这份 YAML；未保存配置的节点不会回退到全局 YAML。</p>
-        </div>
-      </div>
-    </el-main>
+  <div class="card-panel">
+    <div class="card-title">本机 Mihomo 配置管理</div>
+    <p style="color:var(--sub);font-size:13px;">配置根据本机代理和源 IP 分流规则生成。未命中规则的流量默认拒绝，避免意外直连。</p>
+    <el-input v-model="configYaml" type="textarea" :rows="22" placeholder="点击生成预览加载当前 Mihomo YAML"></el-input>
+    <div style="display:flex;gap:10px;margin-top:15px;flex-wrap:wrap;">
+      <el-button @click="loadConfig">生成预览</el-button>
+      <el-button type="primary" @click="publishConfig" :loading="publishing">验证并应用到本机 Mihomo</el-button>
+    </div>
+  </div>
+  <div class="card-panel">
+    <div class="card-title">客户端订阅链接</div>
+    <el-input v-model="subUrl" readonly><template #prepend>订阅地址</template></el-input>
+  </div>
+</div>
+</el-main>
   </el-container>
 </div>
 
@@ -592,7 +587,7 @@ const safeCopy = async (text) => {
         if (!res.ok) { showMsg('保存失败：' + (await parseErr(res)), 'error'); publishing.value = false; return; }
         res = await api('/api/v1/config/publish', { method: 'POST' });
         const d = await res.json().catch(() => ({}));
-        if (res.ok) showMsg(d.message || '已下发，Agent 将在 30 秒内拉取', 'success'); else showMsg(d.error || d.message || '发布失败', 'error');
+        if (res.ok) showMsg(d.message || '已发布到本机 Mihomo', 'success'); else showMsg(d.error || d.message || '发布失败', 'error');
       } catch (e) { showMsg(e.message || '发布失败', 'error'); }
       publishing.value = false;
     };
