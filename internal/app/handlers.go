@@ -387,11 +387,15 @@ func (a *App) handleDownloadBackup(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 401, "登录已失效")
 		return
 	}
+	snapshot, err := createSQLiteSnapshot(a.store, a.cfg.BackupDir, "download")
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "创建一致性数据库备份失败")
+		return
+	}
+	defer os.Remove(snapshot)
 	w.Header().Set("Content-Disposition", "attachment; filename=s5m_backup.db")
-	http.ServeFile(w, r, a.cfg.DBPath)
+	http.ServeFile(w, r, snapshot)
 }
-
-
 
 func (a *App) handleSubscribe(w http.ResponseWriter, r *http.Request) {
 	s, err := a.store.GetSettings()
