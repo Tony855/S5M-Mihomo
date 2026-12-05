@@ -62,6 +62,7 @@ func (a *App) Router(static fs.FS) http.Handler {
 		"PUT /api/v1/auth/password":         a.handlePassword,
 		"GET /api/v1/settings":              a.handleGetSettings,
 		"PUT /api/v1/settings":              a.handleUpdateSettings,
+		"POST /api/v1/subscription/token/rotate": a.handleRotateSubscriptionToken,
 
 
 
