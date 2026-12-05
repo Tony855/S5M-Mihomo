@@ -60,8 +60,8 @@ func (a *App) handlePassword(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "参数错误")
 		return
 	}
-	if len(in.New) < 6 {
-		writeErr(w, http.StatusBadRequest, "新密码至少 6 位")
+	if len(in.New) < minAdminPasswordLength {
+		writeErr(w, http.StatusBadRequest, "新密码至少 12 位")
 		return
 	}
 

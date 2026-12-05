@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -8,6 +9,7 @@ import (
 	"testing/fstest"
 
 	"gopkg.in/yaml.v3"
+	"golang.org/x/crypto/bcrypt"
 )
 
 func TestIsInternalSettingKey(t *testing.T) {
@@ -147,5 +149,42 @@ func TestRotateSubscriptionTokenStoresSecretAndReturnsNewURLOnlyOnce(t *testing.
 	}
 	if settings["sub_token"] == oldToken {
 		t.Fatal("rotation must invalidate and replace the previous token")
+	}
+}
+
+func TestPasswordChangeEnforcesInitialPasswordMinimum(t *testing.T) {
+	store, err := OpenStore(t.TempDir() + "/s5m.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+
+	oldHash, err := bcrypt.GenerateFromPassword([]byte("old-password-123"), bcrypt.DefaultCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.CreateUser("admin", string(oldHash), "admin"); err != nil {
+		t.Fatal(err)
+	}
+	user, err := store.UserByUsername("admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &App{store: store}
+
+	request := func(newPassword string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPut, "/api/v1/auth/password",
+			strings.NewReader(`{"old":"old-password-123","new":"`+newPassword+`"}`))
+		req = req.WithContext(context.WithValue(req.Context(), userKey, user))
+		rec := httptest.NewRecorder()
+		a.handlePassword(rec, req)
+		return rec
+	}
+
+	if got := request("12345678901").Code; got != http.StatusBadRequest {
+		t.Fatalf("11-character password status = %d, want %d", got, http.StatusBadRequest)
+	}
+	if got := request("123456789012").Code; got != http.StatusOK {
+		t.Fatalf("12-character password status = %d, want %d", got, http.StatusOK)
 	}
 }

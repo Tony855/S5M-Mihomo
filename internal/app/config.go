@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 )
 
+const minAdminPasswordLength = 12
+
 type Config struct {
 	Addr             string
 	DBPath           string
