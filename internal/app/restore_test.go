@@ -108,3 +108,23 @@ func TestMaxRestoreUploadIs128MiB(t *testing.T) {
 		t.Fatalf("maxRestoreUpload = %d, want %d", maxRestoreUpload, want)
 	}
 }
+
+func TestOpenStoreRestrictsDatabaseFilePermissions(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s5m.db")
+	if err := os.WriteFile(path, []byte{}, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	store, err := OpenStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := info.Mode().Perm(); got != 0o600 {
+		t.Fatalf("database permissions = %04o, want 0600", got)
+	}
+}
