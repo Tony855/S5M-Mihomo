@@ -3,6 +3,7 @@ package app
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -10,7 +11,7 @@ import (
 )
 
 func TestIsInternalSettingKey(t *testing.T) {
-	for _, k := range []string{"jwt_secret", "mihomo_secret_controller"} {
+	for _, k := range []string{"jwt_secret", "mihomo_secret_controller", "sub_token"} {
 		if !isInternalSettingKey(k) {
 			t.Errorf("%q should be internal", k)
 		}
@@ -100,5 +101,51 @@ func TestValidSubscriptionToken(t *testing.T) {
 	}
 	if validSubscriptionToken("", "") {
 		t.Fatal("empty configured token must never authorize a subscription")
+	}
+}
+
+func TestRotateSubscriptionTokenStoresSecretAndReturnsNewURLOnlyOnce(t *testing.T) {
+	store, err := OpenStore(t.TempDir() + "/s5m.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+	a := &App{store: store}
+
+	rotate := httptest.NewRecorder()
+	a.handleRotateSubscriptionToken(rotate, httptest.NewRequest(http.MethodPost, "/api/v1/subscription/token/rotate", nil))
+	if rotate.Code != http.StatusOK {
+		t.Fatalf("rotate status = %d, body=%s", rotate.Code, rotate.Body.String())
+	}
+	settings, err := store.GetSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := settings["sub_token"]
+	if len(token) != 64 {
+		t.Fatalf("stored token length = %d, want 64 hex characters", len(token))
+	}
+	if !strings.Contains(rotate.Body.String(), "/api/v1/subscribe?token="+token) {
+		t.Fatal("rotation response must return the newly generated subscription path")
+	}
+
+	read := httptest.NewRecorder()
+	a.handleGetSettings(read, httptest.NewRequest(http.MethodGet, "/api/v1/settings", nil))
+	if strings.Contains(read.Body.String(), token) || strings.Contains(read.Body.String(), "sub_token") {
+		t.Fatalf("generic settings response leaked subscription token: %s", read.Body.String())
+	}
+
+	oldToken := token
+	rotateAgain := httptest.NewRecorder()
+	a.handleRotateSubscriptionToken(rotateAgain, httptest.NewRequest(http.MethodPost, "/api/v1/subscription/token/rotate", nil))
+	if rotateAgain.Code != http.StatusOK {
+		t.Fatalf("second rotate status = %d", rotateAgain.Code)
+	}
+	settings, err = store.GetSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settings["sub_token"] == oldToken {
+		t.Fatal("rotation must invalidate and replace the previous token")
 	}
 }
