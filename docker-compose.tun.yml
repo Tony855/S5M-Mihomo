@@ -1,0 +1,7 @@
+services:
+  s5m-mihomo:
+    # TUN is opt-in. Do not add these privileges to the default profile.
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
