@@ -121,7 +121,6 @@
               <div class="mihomo-version" :style="{ color: (overview.mihomo && overview.mihomo.online) ? '#10b981' : 'var(--sub)' }">
                 {{ overview.mihomo && overview.mihomo.online ? (overview.mihomo.version ? overview.mihomo.version.version : '未知') : '--' }}
               </div>
-              <el-button size="small" type="primary" :loading="updatingKernel" @click="updateKernel">检查并更新</el-button>
             </div>
           </div>
           <div class="stat-card"><div class="stat-title" style="color: #ef4444;">⬇ 实时下载速度</div><div class="stat-value">{{ fmtSpeed(traffic.down) }}</div></div>
