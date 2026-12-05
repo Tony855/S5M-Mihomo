@@ -96,7 +96,7 @@ func (a *App) handlePassword(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"message": "密码已更新"})
 }
 
-func isInternalSettingKey(key string) bool { return strings.HasPrefix(key, "mihomo_secret_") || key == "jwt_secret" }
+func isInternalSettingKey(key string) bool { return strings.HasPrefix(key, "mihomo_secret_") || key == "jwt_secret" || key == "sub_token" }
 
 func (a *App) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 	settings, err := a.store.GetSettings()
@@ -417,6 +417,24 @@ func (a *App) handleSubscribe(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/yaml; charset=utf-8")
 	w.Write(b)
+}
+
+func (a *App) handleRotateSubscriptionToken(w http.ResponseWriter, r *http.Request) {
+	token, err := randomHex(32)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "生成订阅密钥失败")
+		return
+	}
+	if err := a.store.UpdateSettings(map[string]string{"sub_token": token}); err != nil {
+		writeErr(w, http.StatusInternalServerError, "保存订阅密钥失败")
+		return
+	}
+	// The raw token is returned only in this rotation response; generic settings
+	// reads never expose it. Rotating immediately invalidates the previous URL.
+	writeJSON(w, http.StatusOK, map[string]string{
+		"subscription_path": "/api/v1/subscribe?token=" + token,
+		"message": "订阅密钥已轮换，旧订阅链接立即失效；请妥善保存新链接",
+	})
 }
 
 func validSubscriptionToken(expected, provided string) bool {
