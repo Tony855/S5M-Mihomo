@@ -1,6 +1,7 @@
 package app
 
 import (
+	"crypto/subtle"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -396,8 +397,12 @@ func (a *App) handleSubscribe(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "读取订阅设置失败")
 		return
 	}
-	if s["sub_token"] == "" || r.URL.Query().Get("token") != s["sub_token"] {
-		writeErr(w, 403, "无效 token")
+	w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate")
+	w.Header().Set("Pragma", "no-cache")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	providedToken := r.URL.Query().Get("token")
+	if !validSubscriptionToken(s["sub_token"], providedToken) {
+		writeErr(w, http.StatusForbidden, "无效 token")
 		return
 	}
 	proxies, err := a.store.ListProxies()
@@ -412,6 +417,13 @@ func (a *App) handleSubscribe(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/yaml; charset=utf-8")
 	w.Write(b)
+}
+
+func validSubscriptionToken(expected, provided string) bool {
+	if expected == "" || provided == "" || len(expected) != len(provided) {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(expected), []byte(provided)) == 1
 }
 
 func buildSubscriptionConfig(proxies []Proxy) ([]byte, error) {
