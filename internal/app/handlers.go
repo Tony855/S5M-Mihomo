@@ -405,7 +405,18 @@ func (a *App) handleSubscribe(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "读取订阅代理失败")
 		return
 	}
+	b, err := buildSubscriptionConfig(proxies)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "生成订阅配置失败")
+		return
+	}
+	w.Header().Set("Content-Type", "text/yaml; charset=utf-8")
+	w.Write(b)
+}
+
+func buildSubscriptionConfig(proxies []Proxy) ([]byte, error) {
 	var outs []proxyOut
+	var names []string
 	for _, p := range proxies {
 		if !p.Enabled || p.Mode == "direct" || p.Mode == "reject" {
 			continue
@@ -419,10 +430,19 @@ func (a *App) handleSubscribe(w http.ResponseWriter, r *http.Request) {
 			ex[k] = v
 		}
 		outs = append(outs, proxyOut{Name: p.Name, Type: p.Type, Server: p.Server, Port: p.Port, Extra: ex})
+		names = append(names, p.Name)
 	}
-	b, _ := yaml.Marshal(map[string]any{"proxies": outs, "rules": []string{"MATCH,REJECT"}})
-	w.Header().Set("Content-Type", "text/yaml; charset=utf-8")
-	w.Write(b)
+
+	config := map[string]any{"proxies": outs}
+	if len(names) == 0 {
+		config["rules"] = []string{"MATCH,REJECT"}
+	} else {
+		config["proxy-groups"] = []map[string]any{{
+			"name": "PROXY", "type": "select", "proxies": names,
+		}}
+		config["rules"] = []string{"MATCH,PROXY"}
+	}
+	return yaml.Marshal(config)
 }
 
 func parseProxyLine(line string) (*Proxy, error) {
