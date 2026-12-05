@@ -6,15 +6,17 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"log/slog"
 	"net/http"
 	"golang.org/x/crypto/bcrypt"
 )
 
 type App struct {
-	cfg    Config
-	store  *Store
-	jwtKey []byte
+	cfg      Config
+	store    *Store
+	jwtKey   []byte
+	configMu sync.Mutex
 }
 
 func New(cfg Config) (*App, error) {
@@ -23,7 +25,7 @@ func New(cfg Config) (*App, error) {
 		return nil, err
 	}
 		secret := strings.TrimSpace(cfg.JWTSecret)
-	if secret == "" { settings, e := st.GetSettings(); if e != nil { return nil, e }; secret = strings.TrimSpace(settings["jwt_secret"]); if secret == "" { secret = randomHex(32); if _, e := st.CreateSettingIfAbsent("jwt_secret", secret); e != nil { return nil, e }; settings, e = st.GetSettings(); if e != nil { return nil, e }; secret = strings.TrimSpace(settings["jwt_secret"]); if secret == "" { return nil, fmt.Errorf("JWT secret persistence failed") } } }
+	if secret == "" { settings, e := st.GetSettings(); if e != nil { return nil, e }; secret = strings.TrimSpace(settings["jwt_secret"]); if secret == "" { secret, e = randomHex(32); if e != nil { return nil, fmt.Errorf("generate JWT secret: %w", e) }; if _, e = st.CreateSettingIfAbsent("jwt_secret", secret); e != nil { return nil, e }; settings, e = st.GetSettings(); if e != nil { return nil, e }; secret = strings.TrimSpace(settings["jwt_secret"]); if secret == "" { return nil, fmt.Errorf("JWT secret persistence failed") } } }
 	cfg.JWTSecret = secret
 	a := &App{cfg: cfg, store: st, jwtKey: []byte(secret)}
 	if err := a.ensureAdmin(); err != nil { return nil, err }
