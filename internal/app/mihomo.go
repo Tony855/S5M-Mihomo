@@ -88,8 +88,9 @@ func (a *App) MihomoInfo() map[string]any {
 		return out
 	}
 	var v map[string]any
+	err = json.NewDecoder(resp.Body).Decode(&v)
 	version, ok := v["version"].(string)
-	if err := json.NewDecoder(resp.Body).Decode(&v); err == nil && ok && strings.TrimSpace(version) != "" {
+	if err == nil && ok && strings.TrimSpace(version) != "" {
 		out["online"] = true
 		out["version"] = v
 	}
