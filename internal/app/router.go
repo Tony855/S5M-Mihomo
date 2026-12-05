@@ -36,7 +36,7 @@ func New(cfg Config) (*App, error) {
 
 func (a *App) ensureAdmin() error {
 	n, err := a.store.CountUsers(); if err != nil { return err }; if n > 0 { return nil }
-	pass := strings.TrimSpace(a.cfg.AdminPass); if len(pass) < 12 { return fmt.Errorf("S5M_ADMIN_PASSWORD must be set to at least 12 characters for first-time initialization") }
+	pass := strings.TrimSpace(a.cfg.AdminPass); if len(pass) < minAdminPasswordLength { return fmt.Errorf("S5M_ADMIN_PASSWORD must be set to at least 12 characters for first-time initialization") }
 	h, err := bcrypt.GenerateFromPassword([]byte(pass), bcrypt.DefaultCost); if err != nil { return err }; return a.store.CreateUser(a.cfg.AdminUser, string(h), "admin")
 }
 
