@@ -57,6 +57,14 @@ jobs:
           S5M_ADMIN_PASSWORD=ci-test-password-12345 docker compose config > /tmp/compose-config.yml
           grep -F '127.0.0.1' /tmp/compose-config.yml
           test "$(grep -c '127.0.0.1' /tmp/compose-config.yml)" -ge 3
+      - name: Validate opt-in Docker TUN profile
+        run: |
+          S5M_ADMIN_PASSWORD=ci-test-password-12345 docker compose -f docker-compose.yml -f docker-compose.tun.yml config > /tmp/compose-tun.yml
+          grep -q 'NET_ADMIN' /tmp/compose-tun.yml
+          grep -q '/dev/net/tun' /tmp/compose-tun.yml
+          S5M_ADMIN_PASSWORD=ci-test-password-12345 docker compose config > /tmp/compose-default.yml
+          ! grep -q 'NET_ADMIN' /tmp/compose-default.yml
+          ! grep -q '/dev/net/tun' /tmp/compose-default.yml
       - name: Check RouterOS profile
         run: |
           ! grep -Eq "HEALTHCHECK|tini|privileged:|cap_add:|/dev/net/tun" Dockerfile docker-compose.yml
