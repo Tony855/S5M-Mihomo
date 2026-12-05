@@ -76,3 +76,17 @@ func TestReloadMihomoFailsWhenReloadRejected(t *testing.T) {
 		t.Fatalf("ReloadMihomo() error = %v, want HTTP 400", err)
 	}
 }
+
+func TestMihomoInfoRequiresNonEmptyStringVersion(t *testing.T) {
+	for _, body := range []string{`{}`, `{"version":null}`, `{"version":12}`, `{"version":""}`} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte(body))
+		}))
+		a := &App{cfg: Config{MihomoAPI: server.URL, MihomoSecret: "test-secret"}}
+		info := a.MihomoInfo()
+		server.Close()
+		if info["online"] != false {
+			t.Fatalf("MihomoInfo unexpectedly considered %s online: %#v", body, info)
+		}
+	}
+}
