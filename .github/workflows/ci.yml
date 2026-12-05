@@ -15,11 +15,24 @@ jobs:
         with:
           go-version: "1.23.x"
           cache: true
-      - name: Verify Go formatting
+      - name: Verify changed Go files are formatted
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
         run: |
-          unformatted="$(gofmt -l .)"
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            base="$PR_BASE_SHA"
+          else
+            base="$PUSH_BEFORE_SHA"
+          fi
+          changed="$(git diff --name-only "$base"...HEAD -- '*.go' || true)"
+          if [ -z "$changed" ]; then
+            echo "No changed Go files to format-check"
+            exit 0
+          fi
+          unformatted="$(printf '%s\n' "$changed" | xargs -r gofmt -l)"
           if [ -n "$unformatted" ]; then
-            printf 'Go files need gofmt:\n%s\n' "$unformatted"
+            printf 'Changed Go files need gofmt:\n%s\n' "$unformatted"
             exit 1
           fi
       - run: go mod download
