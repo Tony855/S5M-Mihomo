@@ -52,6 +52,11 @@ jobs:
           docker exec s5m-mihomo-test sh -c 'ps | grep -E "[m]ihomo -d /data|[s]5m-mihomo serve"'
           docker logs s5m-mihomo-test
           docker rm -f s5m-mihomo-test
+      - name: Validate safe Docker Compose port bindings
+        run: |
+          S5M_ADMIN_PASSWORD=ci-test-password-12345 docker compose config > /tmp/compose-config.yml
+          grep -F '127.0.0.1' /tmp/compose-config.yml
+          test "$(grep -c '127.0.0.1' /tmp/compose-config.yml)" -ge 3
       - name: Check RouterOS profile
         run: |
           ! grep -Eq "HEALTHCHECK|tini|privileged:|cap_add:|/dev/net/tun" Dockerfile docker-compose.yml

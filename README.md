@@ -22,7 +22,7 @@ export S5M_ADMIN_PASSWORD="replace-with-a-long-unique-password"
 docker compose up -d
 ```
 
-Management UI: `http://SERVER:8080`; proxy mixed port `7890`; DNS `5353/tcp,udp`. TUN is disabled by default.
+Management UI: `http://127.0.0.1:8080`; proxy mixed port `7890`; DNS `5353/tcp,udp`. Docker Compose binds all published ports to loopback by default so the unauthenticated proxy and DNS listener are not exposed publicly. For LAN access, set `S5M_WEB_BIND`, `S5M_PROXY_BIND`, and `S5M_DNS_BIND` to a specific trusted host address (or `0.0.0.0` only behind a restrictive firewall). TUN is disabled by default.
 
 ## RouterOS
 RouterOS uses VETH, root-dir, envlist and mountlists. The image avoids Docker-only healthchecks, tini, privileged mode and mandatory TUN/device/capability flags. See [docs/ROUTEROS_CONTAINER.md](docs/ROUTEROS_CONTAINER.md). RouterOS owns routing/firewall policy; keep Mihomo TUN disabled.
