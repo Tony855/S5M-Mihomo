@@ -101,3 +101,10 @@ func TestSQLiteSnapshotContainsCommittedWALData(t *testing.T) {
 	if err := db.QueryRow("SELECT username FROM users").Scan(&username); err != nil { t.Fatal(err) }
 	if username != "snapshot" { t.Fatalf("snapshot username = %q, want snapshot", username) }
 }
+
+func TestMaxRestoreUploadIs128MiB(t *testing.T) {
+	const want = 128 << 20
+	if maxRestoreUpload != want {
+		t.Fatalf("maxRestoreUpload = %d, want %d", maxRestoreUpload, want)
+	}
+}
