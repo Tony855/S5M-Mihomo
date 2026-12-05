@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-const maxRestoreUpload = 64 << 20
+const maxRestoreUpload = 128 << 20
 
 var restoreMu sync.Mutex
 
@@ -173,7 +173,7 @@ func (a *App) handleRestoreBackup(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseMultipartForm(8 << 20); err != nil {
 		var maxErr *http.MaxBytesError
 		if errors.As(err, &maxErr) {
-			writeErr(w, http.StatusRequestEntityTooLarge, "备份文件超过 64 MiB 限制")
+			writeErr(w, http.StatusRequestEntityTooLarge, "备份文件超过 128 MiB 限制")
 			return
 		}
 		writeErr(w, http.StatusBadRequest, "上传失败：请使用 multipart/form-data")
@@ -209,7 +209,7 @@ func (a *App) handleRestoreBackup(w http.ResponseWriter, r *http.Request) {
 	}
 	if n > maxRestoreUpload {
 		tmp.Close()
-		writeErr(w, http.StatusRequestEntityTooLarge, "备份文件超过 64 MiB 限制")
+		writeErr(w, http.StatusRequestEntityTooLarge, "备份文件超过 128 MiB 限制")
 		return
 	}
 	if err := tmp.Sync(); err != nil {
