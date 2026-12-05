@@ -236,6 +236,11 @@
   <div class="card-panel">
     <div class="card-title">客户端订阅链接</div>
     <el-input v-model="subUrl" readonly><template #prepend>订阅地址</template></el-input>
+    <div style="display:flex;gap:10px;margin-top:12px;align-items:center;flex-wrap:wrap;">
+      <el-button type="warning" @click="rotateSubscriptionToken" :loading="rotatingSubscriptionToken">生成/轮换订阅密钥</el-button>
+      <el-button @click="safeCopy(subUrl)" :disabled="!subUrl.includes('token=')">复制完整订阅链接</el-button>
+    </div>
+    <p style="color:var(--sub);font-size:12px;">首次使用请生成订阅密钥。轮换后旧链接立即失效；新链接只在本次操作后显示，请及时复制保存。</p>
   </div>
 </div>
 </el-main>
@@ -264,6 +269,7 @@ createApp({
 
 
     const subUrl = ref('');
+    const rotatingSubscriptionToken = ref(false);
     const configYaml = ref('');
     const publishing = ref(false);
 
@@ -568,6 +574,21 @@ const safeCopy = async (text) => {
       } catch (e) { subUrl.value = location.origin + '/api/v1/subscribe'; }
     };
 
+    const rotateSubscriptionToken = async () => {
+      if (!window.confirm('轮换后旧订阅链接将立即失效，确认继续？')) return;
+      rotatingSubscriptionToken.value = true;
+      try {
+        const res = await api('/api/v1/subscription/token/rotate', { method: 'POST' });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || data.message || '订阅密钥生成失败');
+        subUrl.value = location.origin + data.subscription_path;
+        showMsg(data.message || '订阅密钥已轮换', 'success');
+      } catch (e) {
+        showMsg(e.message || '订阅密钥生成失败', 'error');
+      }
+      rotatingSubscriptionToken.value = false;
+    };
+
     const saveConfig = async () => {
       if (!configYaml.value) return showMsg('配置不能为空', 'warning');
       savingConfig.value = true;
@@ -605,12 +626,12 @@ const safeCopy = async (text) => {
 
     return {
       page, token, loginUser, loginPass, loggingIn, currentUser,
-      overview, traffic, proxies, loadingProxies, filteredProxies, subUrl, configYaml, publishing,
+      overview, traffic, proxies, loadingProxies, filteredProxies, subUrl, rotatingSubscriptionToken, configYaml, publishing,
       proxyDialog, proxyForm, savingProxy,
       showImport, importTab, importText, importing,
       switchPage, doLogin, logout,
       loadProxies, openCreateProxy, openEditProxy, saveProxy, deleteProxy, importProxies, handleFileUpload,
-      loadSettings, safeCopy,
+      loadSettings, safeCopy, rotateSubscriptionToken,
       fmtBytes, fmtSpeed
     };
   }
