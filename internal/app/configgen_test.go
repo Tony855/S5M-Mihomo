@@ -1,6 +1,8 @@
 package app
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -78,3 +80,35 @@ func TestBuildConfigRejectsInvalidCIDR(t *testing.T) {
 }
 
 func TestBuildConfigRejectsOverlappingCIDRs(t *testing.T) { p:=[]Proxy{{Name:"wide",Mode:"proxy",Type:"socks5",Server:"192.0.2.10",Port:1080,SourceCIDR:"192.168.1.0/24",Enabled:true},{Name:"narrow",Mode:"proxy",Type:"socks5",Server:"192.0.2.11",Port:1080,SourceCIDR:"192.168.1.10/32",Enabled:true}}; if _,err:=buildConfigFromProxies(p,"test-secret"); err==nil { t.Fatal("overlapping source CIDRs must be rejected") } }
+
+func TestWriteAtomicFileReplacesContentsAndKeepsPrivateMode(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.yaml")
+	if err := os.WriteFile(path, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeAtomicFile(path, []byte("new-config"), 0o600); err != nil {
+		t.Fatalf("writeAtomicFile: %v", err)
+	}
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "new-config" {
+		t.Fatalf("unexpected file contents %q", got)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Fatalf("expected mode 0600, got %o", info.Mode().Perm())
+	}
+	temps, err := filepath.Glob(filepath.Join(dir, ".s5m-config-*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(temps) != 0 {
+		t.Fatalf("temporary files left behind: %#v", temps)
+	}
+}
