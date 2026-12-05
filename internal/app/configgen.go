@@ -274,7 +274,47 @@ func buildConfigFromProxies(proxies []Proxy, secret string) (string, error) {
 }
 
 
+// writeAtomicFile replaces path only after the complete file has been written and synced.
+func writeAtomicFile(path string, data []byte, mode os.FileMode) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, ".s5m-config-*")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+	if err := tmp.Chmod(mode); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpName, path); err != nil {
+		return err
+	}
+	d, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	return d.Sync()
+}
+
 func (a *App) Publish() (*ConfigVersion, error) {
+	a.configMu.Lock()
+	defer a.configMu.Unlock()
 	yml, err := a.BuildConfig()
 	if err != nil {
 		return nil, err
@@ -293,11 +333,27 @@ func (a *App) Publish() (*ConfigVersion, error) {
 		return nil, fmt.Errorf("创建配置目录失败: %w", err)
 	}
 
-	candidate := a.cfg.ConfigPath + ".candidate"
-	if err := os.WriteFile(candidate, []byte(yml), 0o600); err != nil {
+	candidateFile, err := os.CreateTemp(configDir, ".s5m-publish-candidate-*")
+	if err != nil {
+		return nil, fmt.Errorf("创建候选配置失败: %w", err)
+	}
+	candidate := candidateFile.Name()
+	defer os.Remove(candidate)
+	if err := candidateFile.Chmod(0o600); err != nil {
+		_ = candidateFile.Close()
+		return nil, fmt.Errorf("设置候选配置权限失败: %w", err)
+	}
+	if _, err := candidateFile.Write([]byte(yml)); err != nil {
+		_ = candidateFile.Close()
 		return nil, fmt.Errorf("写入候选配置失败: %w", err)
 	}
-	defer os.Remove(candidate)
+	if err := candidateFile.Sync(); err != nil {
+		_ = candidateFile.Close()
+		return nil, fmt.Errorf("同步候选配置失败: %w", err)
+	}
+	if err := candidateFile.Close(); err != nil {
+		return nil, fmt.Errorf("关闭候选配置失败: %w", err)
+	}
 
 	check := exec.Command("/opt/mihomo/mihomo", "-t", "-d", configDir, "-f", candidate)
 	if output, err := check.CombinedOutput(); err != nil {
@@ -317,7 +373,7 @@ func (a *App) Publish() (*ConfigVersion, error) {
 
 	if hadOld {
 		backupPath := filepath.Join(a.cfg.BackupDir, time.Now().Format("20060102-150405.000000")+".yaml")
-		if err := os.WriteFile(backupPath, oldConfig, 0o600); err != nil {
+		if err := writeAtomicFile(backupPath, oldConfig, 0o600); err != nil {
 			return nil, fmt.Errorf("备份当前配置失败，未发布: %w", err)
 		}
 	}
@@ -329,11 +385,7 @@ func (a *App) Publish() (*ConfigVersion, error) {
 		if !hadOld {
 			return os.Remove(a.cfg.ConfigPath)
 		}
-		tmpRestore := a.cfg.ConfigPath + ".restore"
-		if err := os.WriteFile(tmpRestore, oldConfig, 0o600); err != nil {
-			return err
-		}
-		return os.Rename(tmpRestore, a.cfg.ConfigPath)
+		return writeAtomicFile(a.cfg.ConfigPath, oldConfig, 0o600)
 	}
 
 	if err := os.Rename(candidate, a.cfg.ConfigPath); err != nil {
@@ -370,6 +422,8 @@ func (a *App) Publish() (*ConfigVersion, error) {
 }
 
 func (a *App) Rollback(version int) (*ConfigVersion, error) {
+	a.configMu.Lock()
+	defer a.configMu.Unlock()
 	yml, err := a.store.VersionYAML(version)
 	if err != nil {
 		return nil, fmt.Errorf("版本不存在: %w", err)
@@ -388,10 +442,26 @@ func (a *App) Rollback(version int) (*ConfigVersion, error) {
 		return nil, fmt.Errorf("创建备份目录失败，未回滚: %w", err)
 	}
 
-	candidate := a.cfg.ConfigPath + ".rollback-candidate"
+	candidateFile, err := os.CreateTemp(configDir, ".s5m-rollback-candidate-*")
+	if err != nil {
+		return nil, fmt.Errorf("创建回滚候选配置失败，未回滚: %w", err)
+	}
+	candidate := candidateFile.Name()
 	defer os.Remove(candidate)
-	if err := os.WriteFile(candidate, []byte(yml), 0o600); err != nil {
-		return nil, fmt.Errorf("写入候选配置失败，未回滚: %w", err)
+	if err := candidateFile.Chmod(0o600); err != nil {
+		_ = candidateFile.Close()
+		return nil, fmt.Errorf("设置回滚候选权限失败: %w", err)
+	}
+	if _, err := candidateFile.Write([]byte(yml)); err != nil {
+		_ = candidateFile.Close()
+		return nil, fmt.Errorf("写入回滚候选配置失败: %w", err)
+	}
+	if err := candidateFile.Sync(); err != nil {
+		_ = candidateFile.Close()
+		return nil, fmt.Errorf("同步回滚候选配置失败: %w", err)
+	}
+	if err := candidateFile.Close(); err != nil {
+		return nil, fmt.Errorf("关闭回滚候选配置失败: %w", err)
 	}
 
 	check := exec.Command("/opt/mihomo/mihomo", "-t", "-d", configDir, "-f", candidate)
@@ -409,7 +479,7 @@ func (a *App) Rollback(version int) (*ConfigVersion, error) {
 	if hadOld {
 		backupPath := filepath.Join(a.cfg.BackupDir,
 			"before-rollback-"+time.Now().Format("20060102-150405.000000")+".yaml")
-		if err := os.WriteFile(backupPath, oldConfig, 0o600); err != nil {
+		if err := writeAtomicFile(backupPath, oldConfig, 0o600); err != nil {
 			return nil, fmt.Errorf("备份当前配置失败，未回滚: %w", err)
 		}
 	}
@@ -421,14 +491,8 @@ func (a *App) Rollback(version int) (*ConfigVersion, error) {
 		Status:  "rollback_failed",
 	}
 
-	tmp := a.cfg.ConfigPath + ".rollback-tmp"
-	if err := os.WriteFile(tmp, []byte(yml), 0o600); err != nil {
-		return cv, fmt.Errorf("写入回滚临时文件失败: %w", err)
-	}
-	defer os.Remove(tmp)
-
-	if err := os.Rename(tmp, a.cfg.ConfigPath); err != nil {
-		return cv, fmt.Errorf("替换配置失败: %w", err)
+	if err := writeAtomicFile(a.cfg.ConfigPath, []byte(yml), 0o600); err != nil {
+		return cv, fmt.Errorf("原子替换配置失败: %w", err)
 	}
 
 	if err := a.ReloadMihomo(); err != nil {
@@ -439,17 +503,10 @@ func (a *App) Rollback(version int) (*ConfigVersion, error) {
 			return cv, fmt.Errorf("历史配置重载失败，原先不存在配置文件，已移除回滚文件: %w", err)
 		}
 
-		restore := a.cfg.ConfigPath + ".rollback-restore"
-		if writeErr := os.WriteFile(restore, oldConfig, 0o600); writeErr != nil {
+		if restoreErr := writeAtomicFile(a.cfg.ConfigPath, oldConfig, 0o600); restoreErr != nil {
 			cv.Status = "rollback_failed_restore_failed"
 			_ = a.store.UpdateVersionStatus(version, cv.Status)
-			return cv, fmt.Errorf("历史配置重载失败: %v；写入恢复文件失败: %w", err, writeErr)
-		}
-		if renameErr := os.Rename(restore, a.cfg.ConfigPath); renameErr != nil {
-			_ = os.Remove(restore)
-			cv.Status = "rollback_failed_restore_failed"
-			_ = a.store.UpdateVersionStatus(version, cv.Status)
-			return cv, fmt.Errorf("历史配置重载失败: %v；恢复原配置失败: %w", err, renameErr)
+			return cv, fmt.Errorf("历史配置重载失败: %v；恢复原配置失败: %w", err, restoreErr)
 		}
 
 		if reloadErr := a.ReloadMihomo(); reloadErr != nil {
