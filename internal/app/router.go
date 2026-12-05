@@ -44,7 +44,6 @@ func (a *App) Router(static fs.FS) http.Handler {
 	mux.HandleFunc("GET /api/v1/health", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, map[string]string{"status": "ok"}) })
 	mux.HandleFunc("POST /api/v1/auth/login", a.handleLogin)
 	mux.HandleFunc("GET /api/v1/subscribe", a.handleSubscribe)
-	mux.HandleFunc("GET /api/v1/backup", a.handleDownloadBackup)
 
 
 
@@ -53,6 +52,7 @@ func (a *App) Router(static fs.FS) http.Handler {
 
 	authed := map[string]http.HandlerFunc{
 		"GET /api/v1/auth/me":               a.handleMe,
+		"GET /api/v1/backup":                 a.handleDownloadBackup,
 
 
 
