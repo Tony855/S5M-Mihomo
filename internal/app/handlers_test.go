@@ -87,3 +87,18 @@ func TestBuildSubscriptionConfigRejectsAllTrafficWhenNoEnabledNodes(t *testing.T
 		t.Fatalf("empty subscription must fail closed: %#v", got.Rules)
 	}
 }
+
+func TestValidSubscriptionToken(t *testing.T) {
+	const token = "0123456789abcdef0123456789abcdef"
+	if !validSubscriptionToken(token, token) {
+		t.Fatal("matching subscription token should be accepted")
+	}
+	for _, candidate := range []string{"", "short", "0123456789abcdef0123456789abcdeg"} {
+		if validSubscriptionToken(token, candidate) {
+			t.Fatalf("unexpectedly accepted token %q", candidate)
+		}
+	}
+	if validSubscriptionToken("", "") {
+		t.Fatal("empty configured token must never authorize a subscription")
+	}
+}
