@@ -51,6 +51,25 @@ func OpenStore(path string) (*Store, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
 	}
+	// The database contains password hashes, JWT signing material, Mihomo API
+	// credentials, and subscription tokens. Tighten existing files and create
+	// new databases as owner-only before SQLite opens them or creates WAL files.
+	dbFile, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, fmt.Errorf("secure SQLite database file: %w", err)
+	}
+	if err := dbFile.Chmod(0o600); err != nil {
+		_ = dbFile.Close()
+		return nil, fmt.Errorf("restrict SQLite database permissions: %w", err)
+	}
+	if err := dbFile.Close(); err != nil {
+		return nil, err
+	}
+	for _, suffix := range []string{"-wal", "-shm"} {
+		if err := os.Chmod(path+suffix, 0o600); err != nil && !os.IsNotExist(err) {
+			return nil, fmt.Errorf("restrict SQLite %s permissions: %w", suffix, err)
+		}
+	}
 	dsn := "file:" + path + "?_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
