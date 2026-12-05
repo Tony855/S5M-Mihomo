@@ -6,15 +6,17 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"log/slog"
 	"net/http"
 	"golang.org/x/crypto/bcrypt"
 )
 
 type App struct {
-	cfg    Config
-	store  *Store
-	jwtKey []byte
+	cfg      Config
+	store    *Store
+	jwtKey   []byte
+	configMu sync.Mutex
 }
 
 func New(cfg Config) (*App, error) {
