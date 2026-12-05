@@ -12,7 +12,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	jwt "github.com/golang-jwt/jwt/v5"
 	"golang.org/x/crypto/bcrypt"
 	"gopkg.in/yaml.v3"
 )
@@ -381,11 +380,6 @@ func (a *App) handleGetLogs(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleDownloadBackup(w http.ResponseWriter, r *http.Request) {
-	t, err := jwt.Parse(r.URL.Query().Get("token"), func(t *jwt.Token) (any, error) { return a.jwtKey, nil }, jwt.WithValidMethods([]string{"HS256"}))
-	if err != nil || !t.Valid {
-		writeErr(w, 401, "登录已失效")
-		return
-	}
 	snapshot, err := createSQLiteSnapshot(a.store, a.cfg.BackupDir, "download")
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "创建一致性数据库备份失败")
@@ -426,7 +420,7 @@ func (a *App) handleSubscribe(w http.ResponseWriter, r *http.Request) {
 		}
 		outs = append(outs, proxyOut{Name: p.Name, Type: p.Type, Server: p.Server, Port: p.Port, Extra: ex})
 	}
-	b, _ := yaml.Marshal(map[string]any{"proxies": outs, "rules": []string{"MATCH,DIRECT"}})
+	b, _ := yaml.Marshal(map[string]any{"proxies": outs, "rules": []string{"MATCH,REJECT"}})
 	w.Header().Set("Content-Type", "text/yaml; charset=utf-8")
 	w.Write(b)
 }
