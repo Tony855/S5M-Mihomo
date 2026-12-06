@@ -1,0 +1,69 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestWriteInitialConfigCreatesPrivateDurableFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "nested", "config.yaml")
+
+	if err := writeInitialConfig(path, []byte("mode: rule\n")); err != nil {
+		t.Fatalf("writeInitialConfig: %v", err)
+	}
+
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "mode: rule\n" {
+		t.Fatalf("unexpected config contents %q", got)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Fatalf("expected mode 0600, got %o", info.Mode().Perm())
+	}
+	temps, err := filepath.Glob(filepath.Join(filepath.Dir(path), ".s5m-init-config-*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(temps) != 0 {
+		t.Fatalf("temporary files left behind: %#v", temps)
+	}
+}
+
+func TestWriteInitialConfigAtomicallyReplacesSymlink(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "target")
+	path := filepath.Join(dir, "config.yaml")
+	if err := os.WriteFile(target, []byte("do-not-overwrite"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, path); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	if err := writeInitialConfig(path, []byte("safe-config")); err != nil {
+		t.Fatalf("writeInitialConfig: %v", err)
+	}
+
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "safe-config" {
+		t.Fatalf("unexpected config contents %q", got)
+	}
+	targetContents, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(targetContents) != "do-not-overwrite" {
+		t.Fatalf("symlink target was modified: %q", targetContents)
+	}
+}
