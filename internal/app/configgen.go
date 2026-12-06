@@ -39,7 +39,7 @@ sniffer:
             ports: [443]
             override-destination: true
 tun:
-    enable: true
+    enable: false
     tcp-concurrent: true
     bind-address: '*'
     stack: mixed
@@ -111,10 +111,16 @@ func (a *App) BuildConfig() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("读取 TUN 开关失败: %w", err)
 	}
-	if settings["tun_enable"] != "true" {
-		yml = strings.Replace(yml, "tun:\n    enable: true", "tun:\n    enable: false", 1)
-	}
+	yml = applyTunSetting(yml, settings["tun_enable"] == "true")
 	return yml, nil
+}
+
+// applyTunSetting keeps TUN disabled unless the administrator explicitly enables it.
+func applyTunSetting(config string, enabled bool) string {
+	if enabled {
+		return strings.Replace(config, "tun:\n    enable: false", "tun:\n    enable: true", 1)
+	}
+	return strings.Replace(config, "tun:\n    enable: true", "tun:\n    enable: false", 1)
 }
 
 // getOrCreateMihomoSecret creates a cryptographically random API secret for the local Mihomo instance.

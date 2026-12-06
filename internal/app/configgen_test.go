@@ -112,3 +112,37 @@ func TestWriteAtomicFileReplacesContentsAndKeepsPrivateMode(t *testing.T) {
 		t.Fatalf("temporary files left behind: %#v", temps)
 	}
 }
+
+
+func TestApplyTunSettingDefaultsToDisabled(t *testing.T) {
+	config, err := buildConfigFromProxies(nil, "test-secret")
+	if err != nil {
+		t.Fatalf("build config: %v", err)
+	}
+
+	got := applyTunSetting(config, false)
+	if !strings.Contains(got, "tun:\n    enable: false") {
+		t.Fatal("TUN must be disabled unless explicitly enabled")
+	}
+	if strings.Contains(got, "tun:\n    enable: true") {
+		t.Fatal("default config must not retain enabled TUN")
+	}
+	if !strings.Contains(got, "ipv6: false") {
+		t.Fatal("IPv6 must remain explicitly disabled by default")
+	}
+}
+
+func TestApplyTunSettingEnablesOnlyOnExplicitOptIn(t *testing.T) {
+	config, err := buildConfigFromProxies(nil, "test-secret")
+	if err != nil {
+		t.Fatalf("build config: %v", err)
+	}
+
+	got := applyTunSetting(config, true)
+	if !strings.Contains(got, "tun:\n    enable: true") {
+		t.Fatal("explicit TUN opt-in must enable TUN")
+	}
+	if strings.Contains(got, "tun:\n    enable: false") {
+		t.Fatal("explicit TUN opt-in must not leave TUN disabled")
+	}
+}
