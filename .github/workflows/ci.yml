@@ -68,6 +68,29 @@ jobs:
           for i in $(seq 1 45); do if docker exec s5m-mihomo-test wget -q -O - http://127.0.0.1/api/v1/health; then healthy=1; break; fi; sleep 2; done
           test "$healthy" = 1
           docker exec s5m-mihomo-test sh -c 'ps | grep -E "[m]ihomo -d /data|[s]5m-mihomo serve"'
+      - name: Verify S6 restarts crashed long-running services
+        run: |
+          for service in mihomo s5m-mihomo; do
+            old_pid="$(docker exec s5m-mihomo-test sh -c "pidof '$service' 2>/dev/null || true" | awk '{print $1}')"
+            test -n "$old_pid"
+            docker exec s5m-mihomo-test kill "$old_pid"
+            restarted=0
+            for i in $(seq 1 30); do
+              new_pid="$(docker exec s5m-mihomo-test sh -c "pidof '$service' 2>/dev/null || true" | awk '{print $1}')"
+              if [ -n "$new_pid" ] && [ "$new_pid" != "$old_pid" ]; then
+                restarted=1
+                break
+              fi
+              sleep 1
+            done
+            test "$restarted" = 1
+          done
+          healthy=0
+          for i in $(seq 1 30); do
+            if docker exec s5m-mihomo-test wget -q -O - http://127.0.0.1/api/v1/health; then healthy=1; break; fi
+            sleep 1
+          done
+          test "$healthy" = 1
           docker logs s5m-mihomo-test
           docker rm -f s5m-mihomo-test
       - name: Validate safe Docker Compose port bindings
