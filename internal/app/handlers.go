@@ -338,13 +338,13 @@ func (a *App) handleMonitorTraffic(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
 	a.cfg.trafficMu.Lock()
 	upSpeed, downSpeed := uint64(0), uint64(0)
-	if !a.cfg.lastTrafficAt.IsZero() {
+	if !state.lastAt.IsZero() {
 		diff := now.Sub(a.cfg.lastTrafficAt).Seconds()
 		if diff > 0 {
-			if data.UploadTotal >= a.cfg.lastTrafficUp {
+			if data.UploadTotal >= state.lastUp {
 				upSpeed = uint64(float64(data.UploadTotal-a.cfg.lastTrafficUp) / diff)
 			}
-			if data.DownloadTotal >= a.cfg.lastTrafficDown {
+			if data.DownloadTotal >= state.lastDown {
 				downSpeed = uint64(float64(data.DownloadTotal-a.cfg.lastTrafficDown) / diff)
 			}
 		}
