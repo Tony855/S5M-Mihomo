@@ -24,7 +24,7 @@ case "$data_root" in
 esac
 
 db_path="${S5M_DB:-$data_root/s5m.db}"
-config_path="${S5M_CONFIG:-$data_root/config.yaml}"
+config_path="${S5M_CONFIG:-${MIHOMO_CONFIG_PATH:-$data_root/config.yaml}}"
 backup_dir="${S5M_BACKUP:-$data_root/backups}"
 
 canonical_file_path() {
