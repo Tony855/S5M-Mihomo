@@ -164,7 +164,7 @@ func (a *App) validateProxy(p *Proxy) string {
 		if p.Type == "" || p.Server == "" || p.Port < 1 || p.Port > 65535 {
 			return "代理必须填写有效类型、服务器和 1-65535 范围内的端口"
 		}
-		if strings.ContainsAny(p.Server, " \\t\\r\\n") {
+		if strings.ContainsAny(p.Server, " \t\r\n") {
 			return "服务器地址不能包含空白字符"
 		}
 	case "direct", "reject":
@@ -272,7 +272,7 @@ func (a *App) handleRollback(w http.ResponseWriter, r *http.Request) {
 		Version int `json:"version"`
 	}
 	if err := decode(r, &in); err != nil || in.Version <= 0 {
-		writeErr(w, 400, "无效")
+		writeErr(w, http.StatusBadRequest, "无效")
 		return
 	}
 	cv, err := a.Rollback(in.Version)
@@ -579,6 +579,10 @@ func (a *App) handleImportProxies(w http.ResponseWriter, r *http.Request) {
 			}
 			items = append(items, *p)
 		}
+	}
+	if len(items) == 0 {
+		writeErr(w, http.StatusBadRequest, "没有可导入的代理记录")
+		return
 	}
 
 	successCount := 0
