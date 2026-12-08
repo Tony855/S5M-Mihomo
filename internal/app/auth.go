@@ -5,6 +5,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"net"
+	"net/netip"
+	"fmt"
 	"net/http"
 	"strings"
 	"sync"
@@ -28,15 +30,80 @@ var loginAttempts = struct {
 	byIP map[string]loginAttempt
 }{byIP: make(map[string]loginAttempt)}
 
-func loginIP(r *http.Request) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err == nil && host != "" {
-		return host
+func parseTrustedProxyCIDRs(raw string) ([]netip.Prefix, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, nil
 	}
-	if r.RemoteAddr == "" {
-		return "unknown"
+	var prefixes []netip.Prefix
+	for _, item := range strings.Split(raw, ",") {
+		item = strings.TrimSpace(item)
+		if item == "" {
+			continue
+		}
+		prefix, err := netip.ParsePrefix(item)
+		if err != nil {
+			return nil, fmt.Errorf("invalid trusted proxy CIDR %q: %w", item, err)
+		}
+		prefixes = append(prefixes, prefix.Masked())
 	}
-	return r.RemoteAddr
+	return prefixes, nil
+}
+
+func remoteIP(remoteAddr string) (netip.Addr, string) {
+	host, _, err := net.SplitHostPort(remoteAddr)
+	if err != nil {
+		host = strings.TrimSpace(remoteAddr)
+	}
+	ip, err := netip.ParseAddr(host)
+	if err != nil {
+		if remoteAddr == "" {
+			return netip.Addr{}, "unknown"
+		}
+		return netip.Addr{}, remoteAddr
+	}
+	ip = ip.Unmap()
+	return ip, ip.String()
+}
+
+func isTrustedProxy(ip netip.Addr, trusted []netip.Prefix) bool {
+	for _, prefix := range trusted {
+		if prefix.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+// loginIP only honors X-Forwarded-For when the immediate TCP peer belongs to
+// an explicitly configured trusted proxy CIDR. It walks the chain from right
+// to left so untrusted client-supplied values cannot override the real peer.
+func loginIP(r *http.Request, trusted []netip.Prefix) string {
+	peer, peerText := remoteIP(r.RemoteAddr)
+	if !peer.IsValid() || !isTrustedProxy(peer, trusted) {
+		return peerText
+	}
+	header := strings.TrimSpace(r.Header.Get("X-Forwarded-For"))
+	if header == "" {
+		return peerText
+	}
+	parts := strings.Split(header, ",")
+	chain := make([]netip.Addr, 0, len(parts)+1)
+	for _, part := range parts {
+		ip, err := netip.ParseAddr(strings.TrimSpace(part))
+		if err != nil {
+			return peerText
+		}
+		chain = append(chain, ip.Unmap())
+	}
+	chain = append(chain, peer)
+	for i := len(chain) - 1; i >= 0; i-- {
+		if isTrustedProxy(chain[i], trusted) {
+			continue
+		}
+		return chain[i].String()
+	}
+	return chain[0].String()
 }
 
 func loginAllowed(ip string, now time.Time) bool {
