@@ -2,7 +2,6 @@ package app
 
 import (
 	"net/http"
-	"net/netip"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -134,13 +133,13 @@ func TestLoginIPIgnoresForwardedHeadersFromUntrustedPeer(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/login", nil)
 	req.RemoteAddr = "198.51.100.20:44321"
 	req.Header.Set("X-Forwarded-For", "203.0.113.99")
-	if got := loginIP(req, nil); got != "198.51.100.20" {
+	if got := loginIP(req, ""); got != "198.51.100.20" {
 		t.Fatalf("untrusted peer must not control login IP: got %q", got)
 	}
 }
 
 func TestLoginIPUsesForwardedChainOnlyFromTrustedProxy(t *testing.T) {
-	trusted := []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}
+	trusted := "10.0.0.0/8"
 	req := httptest.NewRequest(http.MethodPost, "/login", nil)
 	req.RemoteAddr = "10.0.0.2:44321"
 	req.Header.Set("X-Forwarded-For", "203.0.113.250, 198.51.100.8, 10.0.0.1")
@@ -167,7 +166,7 @@ func TestParseTrustedProxyCIDRs(t *testing.T) {
 	if len(got) != 2 || got[0].String() != "10.0.0.0/8" || got[1].String() != "192.0.2.10/32" {
 		t.Fatalf("unexpected trusted proxy CIDRs: %#v", got)
 	}
-	if _, err := parseTrustedProxyCIDRs("10.0.0.0/not-a-prefix"); err == nil {
+	if err := ValidateTrustedProxyCIDRs("10.0.0.0/not-a-prefix"); err == nil {
 		t.Fatal("invalid trusted proxy CIDR must fail startup validation")
 	}
 }
