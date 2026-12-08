@@ -36,6 +36,42 @@ Replace interface, address and password values for your LAN.
 
 Open `http://ROUTER_LAN_IP:8080`. Configure clients or RouterOS policy routing to use `172.31.255.2:7890`. DNS is `172.31.255.2:5353`; add explicit TCP/UDP firewall/NAT rules if exposing it. Never expose Mihomo controller port `9090`.
 
+## DNS interception and leak guardrails
+
+The container DNS listener is `172.31.255.2:5353` in the example above. It does not listen on port 53. RouterOS must either hand this address to LAN clients through DHCP or redirect clients' conventional DNS traffic to it. The following example assumes the RouterOS interface list `LAN` exists and the container VETH address is `172.31.255.2`; replace both for your installation.
+
+Redirect both UDP and TCP DNS requests from LAN clients to the container. Place these rules before any broader destination-NAT rules that could accept, return, or otherwise divert the same traffic:
+
+```routeros
+/ip firewall nat
+add chain=dstnat in-interface-list=LAN protocol=udp dst-port=53 action=dst-nat to-addresses=172.31.255.2 to-ports=5353 comment="S5M DNS UDP"
+add chain=dstnat in-interface-list=LAN protocol=tcp dst-port=53 action=dst-nat to-addresses=172.31.255.2 to-ports=5353 comment="S5M DNS TCP"
+```
+
+For a fail-closed IPv4 baseline, add forward-chain drops for DNS and encrypted DNS ports. The redirected port-53 packets have already been translated to destination port 5353, so these drops catch port-53 traffic that did not match the redirect. Port 853 covers common DoT/DoQ deployments. Place these drops before broad forward-chain accept or FastTrack rules:
+
+```routeros
+/ip firewall filter
+add chain=forward in-interface-list=LAN protocol=udp dst-port=53 action=drop comment="Block LAN DNS bypass UDP"
+add chain=forward in-interface-list=LAN protocol=tcp dst-port=53 action=drop comment="Block LAN DNS bypass TCP"
+add chain=forward in-interface-list=LAN protocol=udp dst-port=853 action=drop comment="Block LAN DoQ bypass"
+add chain=forward in-interface-list=LAN protocol=tcp dst-port=853 action=drop comment="Block LAN DoT bypass"
+```
+
+If IPv6 forwarding is enabled, either build and test an equivalent IPv6 DNS interception path to a reachable IPv6 DNS listener, or block forwarded IPv6 DNS and DoT/DoQ so clients cannot silently bypass the IPv4 resolver:
+
+```routeros
+/ipv6 firewall filter
+add chain=forward in-interface-list=LAN protocol=udp dst-port=53 action=drop comment="Block IPv6 DNS bypass UDP"
+add chain=forward in-interface-list=LAN protocol=tcp dst-port=53 action=drop comment="Block IPv6 DNS bypass TCP"
+add chain=forward in-interface-list=LAN protocol=udp dst-port=853 action=drop comment="Block IPv6 DoQ bypass"
+add chain=forward in-interface-list=LAN protocol=tcp dst-port=853 action=drop comment="Block IPv6 DoT bypass"
+```
+
+These are example rules, not a complete firewall policy. Confirm the firewall permits LAN-to-container TCP/UDP 5353 after destination NAT. Check rule order, interface-list membership, existing FastTrack and policy-routing rules, and connection tracking on the actual router before applying them. After changing NAT rules, clear or wait out affected connection-tracking entries. Test UDP and TCP DNS from a LAN client and verify the counters on the redirect and drop rules.
+
+**Limit:** blocking port 53 and 853 does not block DNS-over-HTTPS or DNS-over-QUIC carried over other ports (commonly TCP/UDP 443). Those transports cannot be reliably identified by port alone. A strict no-bypass policy needs an explicit egress allowlist or application-aware policy; do not describe port-53/853 filtering alone as complete DNS leak prevention. RouterOS hardware/version acceptance is still required.
+
 ## Offline image import
 ```sh
 docker buildx build --platform linux/arm64 --output=type=docker -t s5m-mihomo:arm64 .
