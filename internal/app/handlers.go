@@ -336,21 +336,22 @@ func (a *App) handleMonitorTraffic(w http.ResponseWriter, r *http.Request) {
 	}
 	json.NewDecoder(resp.Body).Decode(&data)
 	now := time.Now()
-	a.cfg.trafficMu.Lock()
+	state := a.cfg.trafficState
+	state.mu.Lock()
 	upSpeed, downSpeed := uint64(0), uint64(0)
 	if !state.lastAt.IsZero() {
-		diff := now.Sub(a.cfg.lastTrafficAt).Seconds()
+		diff := now.Sub(state.lastAt).Seconds()
 		if diff > 0 {
 			if data.UploadTotal >= state.lastUp {
-				upSpeed = uint64(float64(data.UploadTotal-a.cfg.lastTrafficUp) / diff)
+				upSpeed = uint64(float64(data.UploadTotal-state.lastUp) / diff)
 			}
 			if data.DownloadTotal >= state.lastDown {
-				downSpeed = uint64(float64(data.DownloadTotal-a.cfg.lastTrafficDown) / diff)
+				downSpeed = uint64(float64(data.DownloadTotal-state.lastDown) / diff)
 			}
 		}
 	}
-	a.cfg.lastTrafficUp, a.cfg.lastTrafficDown, a.cfg.lastTrafficAt = data.UploadTotal, data.DownloadTotal, now
-	a.cfg.trafficMu.Unlock()
+	state.lastUp, state.lastDown, state.lastAt = data.UploadTotal, data.DownloadTotal, now
+	state.mu.Unlock()
 	writeJSON(w, 200, map[string]any{"up": upSpeed, "down": downSpeed, "conns": len(data.Connections)})
 }
 
