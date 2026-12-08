@@ -187,10 +187,20 @@ func TestBuildConfigPinsDoHToFailClosedProxyGroup(t *testing.T) {
 			t.Fatalf("DoH upstream is not pinned to the DNS egress group: %s", upstream)
 		}
 	}
-	if !strings.Contains(config, "name: S5M_DNS_EGRESS") ||
-		!strings.Contains(config, "type: select") ||
-		!strings.Contains(config, "proxies:\n                - REJECT") {
-		t.Fatalf("empty proxy inventory must generate a reject-only DNS egress group:\n%s", config)
+	groupStart := strings.Index(config, "proxy-groups:")
+	if groupStart < 0 {
+		t.Fatalf("DNS egress proxy group is missing:\n%s", config)
+	}
+	groupEnd := strings.Index(config[groupStart:], "\nrules:")
+	if groupEnd < 0 {
+		t.Fatalf("rules block is missing after DNS egress group:\n%s", config)
+	}
+	group := config[groupStart : groupStart+groupEnd]
+	if !strings.Contains(group, "name: S5M_DNS_EGRESS") ||
+		!strings.Contains(group, "type: select") ||
+		!strings.Contains(group, "REJECT") ||
+		strings.Contains(group, "DIRECT") {
+		t.Fatalf("empty proxy inventory must generate a reject-only DNS egress group:\n%s", group)
 	}
 	if strings.Contains(config, "https://dns.alidns.com/dns-query\n") ||
 		strings.Contains(config, "https://dns.cloudflare.com/dns-query\n") {
