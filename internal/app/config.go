@@ -5,6 +5,8 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"sync"
+	"time"
 )
 
 const minAdminPasswordLength = 12
@@ -20,6 +22,11 @@ type Config struct {
 	MihomoAPI        string
 	MihomoSecret     string
 	MihomoConfigPath string
+
+	trafficMu       sync.Mutex
+	lastTrafficUp   uint64
+	lastTrafficDown uint64
+	lastTrafficAt   time.Time
 }
 
 func env(k, def string) string {
