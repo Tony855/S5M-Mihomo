@@ -197,7 +197,7 @@ func TestMonitorTrafficConcurrentRequestsAreRaceFree(t *testing.T) {
 	}))
 	defer mihomo.Close()
 
-	a := &App{cfg: Config{MihomoAPI: mihomo.URL, MihomoSecret: "test-secret"}}
+	a := &App{cfg: Config{MihomoAPI: mihomo.URL, MihomoSecret: "test-secret", trafficState: &trafficState{}}}
 	const requests = 64
 	var wg sync.WaitGroup
 	wg.Add(requests)
