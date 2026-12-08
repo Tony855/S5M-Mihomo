@@ -128,7 +128,6 @@ func TestDecodeRejectsUnknownTrailingAndOversizedJSON(t *testing.T) {
 	}
 }
 
-
 func TestLoginIPIgnoresForwardedHeadersFromUntrustedPeer(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/login", nil)
 	req.RemoteAddr = "198.51.100.20:44321"
@@ -149,7 +148,7 @@ func TestLoginIPUsesForwardedChainOnlyFromTrustedProxy(t *testing.T) {
 }
 
 func TestLoginIPMalformedForwardedChainFallsBackToPeer(t *testing.T) {
-	trusted := []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}
+	trusted := "10.0.0.0/8"
 	req := httptest.NewRequest(http.MethodPost, "/login", nil)
 	req.RemoteAddr = "10.0.0.2:44321"
 	req.Header.Set("X-Forwarded-For", "198.51.100.8, not-an-ip")
