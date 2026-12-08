@@ -134,10 +134,6 @@ func (a *App) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"message": "设置已保存"})
 }
 
-
-
-
-
 func (a *App) handleListProxies(w http.ResponseWriter, r *http.Request) {
 	list, err := a.store.ListProxies()
 	if err != nil {
@@ -356,8 +352,6 @@ func (a *App) handleMonitorTraffic(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"up": upSpeed, "down": downSpeed, "conns": len(data.Connections)})
 }
 
-
-
 func (a *App) handleGetLogs(w http.ResponseWriter, r *http.Request) {
 	cmd := exec.Command("journalctl", "-u", "s5m-next", "-n", "100", "--no-pager", "-o", "short-iso")
 	output, _ := cmd.CombinedOutput()
@@ -558,10 +552,6 @@ func (a *App) handleImportProxies(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"success": successCount, "fail": len(failReasons), "message": msg})
 }
 
-
-
-
-
 // Save the local Mihomo configuration draft.
 func (a *App) handleSaveConfig(w http.ResponseWriter, r *http.Request) {
 	var in struct {
@@ -578,7 +568,4 @@ func (a *App) handleSaveConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 200, map[string]string{"message": "配置草稿已保存"})
 }
-
-
-
 
