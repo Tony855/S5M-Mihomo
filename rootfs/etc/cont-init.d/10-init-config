@@ -3,6 +3,9 @@ set -eu
 umask 077
 
 data_dir="${S5M_DATA_DIR:-/data}"
+while [ "$data_dir" != "/" ] && [ "${data_dir%/}" != "$data_dir" ]; do
+  data_dir="${data_dir%/}"
+done
 case "$data_dir" in
   /*) ;;
   *) echo "S5M_DATA_DIR must be an absolute path" >&2; exit 1 ;;
@@ -27,6 +30,9 @@ esac
 db_path="${S5M_DB:-$data_root/s5m.db}"
 config_path="${S5M_CONFIG:-${MIHOMO_CONFIG_PATH:-$data_root/config.yaml}}"
 backup_dir="${S5M_BACKUP:-$data_root/backups}"
+while [ "$backup_dir" != "/" ] && [ "${backup_dir%/}" != "$backup_dir" ]; do
+  backup_dir="${backup_dir%/}"
+done
 
 canonical_file_path() {
   path="$1"
