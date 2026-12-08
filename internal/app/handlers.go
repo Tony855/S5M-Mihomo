@@ -146,16 +146,30 @@ func (a *App) handleListProxies(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) validateProxy(p *Proxy) string {
+	p.Name = strings.TrimSpace(p.Name)
+	p.Mode = strings.TrimSpace(p.Mode)
+	p.Type = strings.TrimSpace(p.Type)
+	p.Server = strings.TrimSpace(p.Server)
 	if p.Name == "" {
 		return "名称不能为空"
+	}
+	if len(p.Name) > 128 {
+		return "名称不能超过 128 个字符"
 	}
 	if p.Mode == "" {
 		p.Mode = "proxy"
 	}
-	if p.Mode == "proxy" || p.Mode == "china" || p.Mode == "game" {
-		if p.Type == "" || p.Server == "" || p.Port <= 0 {
-			return "代理必须填写类型、服务器和端口"
+	switch p.Mode {
+	case "proxy", "china", "game":
+		if p.Type == "" || p.Server == "" || p.Port < 1 || p.Port > 65535 {
+			return "代理必须填写有效类型、服务器和 1-65535 范围内的端口"
 		}
+		if strings.ContainsAny(p.Server, " \t\r\n") {
+			return "服务器地址不能包含空白字符"
+		}
+	case "direct", "reject":
+	default:
+		return "代理模式无效"
 	}
 	if p.SourceCIDR == "" {
 		p.SourceCIDR = "0.0.0.0/0"
@@ -240,7 +254,7 @@ func (a *App) handlePreview(w http.ResponseWriter, r *http.Request) {
 func (a *App) handlePublish(w http.ResponseWriter, r *http.Request) {
 	cv, err := a.Publish()
 	if err != nil {
-		writeJSON(w, 200, map[string]any{"ok": false, "message": err.Error(), "version": cv})
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "message": err.Error(), "version": cv})
 		return
 	}
 	writeJSON(w, 200, map[string]any{"ok": true, "message": "发布成功", "version": cv})
@@ -258,12 +272,12 @@ func (a *App) handleRollback(w http.ResponseWriter, r *http.Request) {
 		Version int `json:"version"`
 	}
 	if err := decode(r, &in); err != nil || in.Version <= 0 {
-		writeErr(w, 400, "无效")
+		writeErr(w, http.StatusBadRequest, "无效")
 		return
 	}
 	cv, err := a.Rollback(in.Version)
 	if err != nil {
-		writeJSON(w, 200, map[string]any{"ok": false, "message": err.Error(), "version": cv})
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "message": err.Error(), "version": cv})
 		return
 	}
 	writeJSON(w, 200, map[string]any{"ok": true, "message": "回滚成功", "version": cv})
@@ -474,14 +488,24 @@ func buildSubscriptionConfig(proxies []Proxy) ([]byte, error) {
 func parseProxyLine(line string) (*Proxy, error) {
 	p := &Proxy{Mode: "proxy", SourceCIDR: "0.0.0.0/0", Enabled: true, Extra: map[string]any{}}
 	if idx := strings.Index(line, "#"); idx != -1 {
-		p.Name = line[idx+1:]
-		line = line[:idx]
+		p.Name = strings.TrimSpace(line[idx+1:])
+		line = strings.TrimSpace(line[:idx])
 	}
 	schemeIdx := strings.Index(line, "://")
 	if schemeIdx == -1 {
-		return nil, fmt.Errorf("缺协议")
+		// Also accept the documented admin UI format: name type server port.
+		parts := strings.Fields(line)
+		if len(parts) != 4 {
+			return nil, fmt.Errorf("格式应为 name type server port 或 protocol://server:port")
+		}
+		port, err := strconv.Atoi(parts[3])
+		if err != nil {
+			return nil, fmt.Errorf("端口无效")
+		}
+		p.Name, p.Type, p.Server, p.Port = parts[0], parts[1], parts[2], port
+		return p, nil
 	}
-	p.Type = line[:schemeIdx]
+	p.Type = strings.TrimSpace(line[:schemeIdx])
 	line = line[schemeIdx+3:]
 	var hostport string
 	if atIdx := strings.LastIndex(line, "@"); atIdx != -1 {
@@ -489,7 +513,7 @@ func parseProxyLine(line string) (*Proxy, error) {
 		hostport = hostp
 		if auth != ":" && auth != "" {
 			parts := strings.SplitN(auth, ":", 2)
-			if len(parts) > 0 {
+			if len(parts) > 0 && parts[0] != "" {
 				p.Extra["username"] = parts[0]
 			}
 			if len(parts) > 1 {
@@ -501,14 +525,13 @@ func parseProxyLine(line string) (*Proxy, error) {
 	}
 	host, portStr, err := net.SplitHostPort(hostport)
 	if err != nil {
-		if lc := strings.LastIndex(hostport, ":"); lc != -1 {
-			host, portStr = hostport[:lc], hostport[lc+1:]
-		} else {
-			return nil, err
-		}
+		return nil, fmt.Errorf("服务器地址或端口无效: %w", err)
 	}
-	p.Server = host
-	p.Port, _ = strconv.Atoi(portStr)
+	port, err := strconv.Atoi(portStr)
+	if err != nil || port < 1 || port > 65535 {
+		return nil, fmt.Errorf("端口必须在 1-65535 范围内")
+	}
+	p.Server, p.Port = host, port
 	if p.Name == "" {
 		p.Name = fmt.Sprintf("%s-%s:%d", p.Type, p.Server, p.Port)
 	}
@@ -519,40 +542,75 @@ func parseProxyLine(line string) (*Proxy, error) {
 }
 
 func (a *App) handleImportProxies(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	var in struct {
-		Content string `json:"content"`
+		Content string  `json:"content"`
+		Proxies []Proxy `json:"proxies"`
 	}
 	if err := decode(r, &in); err != nil {
-		writeErr(w, 400, "参数错误")
+		writeErr(w, http.StatusBadRequest, "参数错误或导入内容超过 1 MiB")
 		return
 	}
+	if len(in.Proxies) > 500 {
+		writeErr(w, http.StatusBadRequest, "单次最多导入 500 个代理")
+		return
+	}
+
+	items := in.Proxies
+	if len(items) == 0 {
+		if strings.TrimSpace(in.Content) == "" {
+			writeErr(w, http.StatusBadRequest, "导入内容不能为空")
+			return
+		}
+		lines := strings.Split(strings.ReplaceAll(strings.TrimSpace(in.Content), "\r\n", "\n"), "\n")
+		if len(lines) > 500 {
+			writeErr(w, http.StatusBadRequest, "单次最多导入 500 个代理")
+			return
+		}
+		for _, line := range lines {
+			line = strings.TrimSpace(line)
+			if line == "" || strings.HasPrefix(line, "//") {
+				continue
+			}
+			p, err := parseProxyLine(line)
+			if err != nil {
+				items = append(items, Proxy{Name: "", Mode: "invalid", Extra: map[string]any{"parse_error": err.Error()}})
+				continue
+			}
+			items = append(items, *p)
+		}
+	}
+	if len(items) == 0 {
+		writeErr(w, http.StatusBadRequest, "没有可导入的代理记录")
+		return
+	}
+
 	successCount := 0
 	var failReasons []string
-	lines := strings.Split(strings.ReplaceAll(strings.TrimSpace(in.Content), "\r\n", "\n"), "\n")
-	for i, line := range lines {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "//") {
+	for i := range items {
+		p := items[i]
+		if err := a.validateProxy(&p); err != "" {
+			failReasons = append(failReasons, fmt.Sprintf("第 %d 条失败：%s", i+1, err))
 			continue
 		}
-		p, err := parseProxyLine(line)
-		if err != nil {
-			failReasons = append(failReasons, fmt.Sprintf("第 %d 行失败", i+1))
-			continue
+		if p.Extra == nil {
+			p.Extra = map[string]any{}
 		}
-		if err := a.store.CreateProxy(p); err != nil {
-			p.Name = p.Name + "-" + strconv.FormatInt(time.Now().UnixNano(), 36)
-			if err := a.store.CreateProxy(p); err != nil {
-				failReasons = append(failReasons, fmt.Sprintf("存入失败"))
+		if err := a.store.CreateProxy(&p); err != nil {
+			// Preserve the imported endpoint while making duplicate names explicit.
+			p.Name = fmt.Sprintf("%s-%d", p.Name, i+1)
+			if err := a.store.CreateProxy(&p); err != nil {
+				failReasons = append(failReasons, fmt.Sprintf("第 %d 条保存失败", i+1))
 				continue
 			}
 		}
 		successCount++
 	}
-	msg := "导入完成"
-	if len(failReasons) > 0 {
-		msg = strings.Join(failReasons, "; ")
-	}
-	writeJSON(w, 200, map[string]any{"success": successCount, "fail": len(failReasons), "message": msg})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"success": successCount,
+		"fail":    len(failReasons),
+		"message": strings.Join(failReasons, "; "),
+	})
 }
 
 // Save the local Mihomo configuration draft.
