@@ -75,7 +75,7 @@ func TestEmbeddedAdminPageExportsConfigurationActions(t *testing.T) {
 		t.Fatal(err)
 	}
 	source := string(page)
-	if !strings.Contains(source, "</div>\\n      <div v-if=\\"page === 'system'\\">") {
+	if !strings.Contains(source, "</div>\n      <div v-if=\"page === 'system'\">") {
 		t.Fatal("system maintenance page must be a sibling of, not nested inside, the config page")
 	}
 	for _, action := range []string{"loadConfig, publishConfig", "@click=\"loadConfig\"", "@click=\"publishConfig\"", "source_cidr: '0.0.0.0/0', enabled: true"} {
