@@ -215,12 +215,12 @@ jobs:
       - name: Verify S6 restarts crashed long-running services
         run: |
           for service in mihomo s5m-mihomo; do
-            pid="$(docker exec s5m-mihomo-test pidof "$service" 2>/dev/null | cut -d ' ' -f1)"
+            old_pid="$(docker exec s5m-mihomo-test sh -c "pidof '$service' 2>/dev/null || true" | awk '{print $1}')"
             test -n "$old_pid"
             docker exec s5m-mihomo-test kill "$old_pid"
             restarted=0
             for i in $(seq 1 30); do
-            pid="$(docker exec s5m-mihomo-test pidof "$service" 2>/dev/null | cut -d ' ' -f1)"
+              new_pid="$(docker exec s5m-mihomo-test sh -c "pidof '$service' 2>/dev/null || true" | awk '{print $1}')"
               if [ -n "$new_pid" ] && [ "$new_pid" != "$old_pid" ]; then
                 restarted=1
                 break
