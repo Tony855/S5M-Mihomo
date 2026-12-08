@@ -5,11 +5,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 
-	"gopkg.in/yaml.v3"
 	"golang.org/x/crypto/bcrypt"
+	"gopkg.in/yaml.v3"
 )
 
 func TestIsInternalSettingKey(t *testing.T) {
@@ -187,4 +188,29 @@ func TestPasswordChangeEnforcesInitialPasswordMinimum(t *testing.T) {
 	if got := request("123456789012").Code; got != http.StatusOK {
 		t.Fatalf("12-character password status = %d, want %d", got, http.StatusOK)
 	}
+}
+
+func TestMonitorTrafficConcurrentRequestsAreRaceFree(t *testing.T) {
+	mihomo := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"downloadTotal":123456,"uploadTotal":654321,"connections":[]}`))
+	}))
+	defer mihomo.Close()
+
+	a := &App{cfg: Config{MihomoAPI: mihomo.URL, MihomoSecret: "test-secret", trafficState: &trafficState{}}}
+	const requests = 64
+	var wg sync.WaitGroup
+	wg.Add(requests)
+	for i := 0; i < requests; i++ {
+		go func() {
+			defer wg.Done()
+			req := httptest.NewRequest(http.MethodGet, "/api/v1/monitor/traffic", nil)
+			rec := httptest.NewRecorder()
+			a.handleMonitorTraffic(rec, req)
+			if rec.Code != http.StatusOK {
+				t.Errorf("monitor status = %d, want %d", rec.Code, http.StatusOK)
+			}
+		}()
+	}
+	wg.Wait()
 }

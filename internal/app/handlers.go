@@ -4,6 +4,8 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"fmt"
+	"golang.org/x/crypto/bcrypt"
+	"gopkg.in/yaml.v3"
 	"log/slog"
 	"net"
 	"net/http"
@@ -13,8 +15,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"golang.org/x/crypto/bcrypt"
-	"gopkg.in/yaml.v3"
 )
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
@@ -96,7 +96,9 @@ func (a *App) handlePassword(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"message": "密码已更新"})
 }
 
-func isInternalSettingKey(key string) bool { return strings.HasPrefix(key, "mihomo_secret_") || key == "jwt_secret" || key == "sub_token" }
+func isInternalSettingKey(key string) bool {
+	return strings.HasPrefix(key, "mihomo_secret_") || key == "jwt_secret" || key == "sub_token"
+}
 
 func (a *App) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 	settings, err := a.store.GetSettings()
@@ -133,10 +135,6 @@ func (a *App) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"message": "设置已保存"})
 }
-
-
-
-
 
 func (a *App) handleListProxies(w http.ResponseWriter, r *http.Request) {
 	list, err := a.store.ListProxies()
@@ -324,9 +322,6 @@ func (a *App) handleOverview(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-var lastUp, lastDown uint64
-var lastTime time.Time
-
 func (a *App) handleMonitorTraffic(w http.ResponseWriter, r *http.Request) {
 	resp, err := a.mihomoReq(http.MethodGet, "/connections", nil)
 	if err != nil {
@@ -341,23 +336,24 @@ func (a *App) handleMonitorTraffic(w http.ResponseWriter, r *http.Request) {
 	}
 	json.NewDecoder(resp.Body).Decode(&data)
 	now := time.Now()
+	state := a.cfg.trafficState
+	state.mu.Lock()
 	upSpeed, downSpeed := uint64(0), uint64(0)
-	if !lastTime.IsZero() {
-		diff := now.Sub(lastTime).Seconds()
+	if !state.lastAt.IsZero() {
+		diff := now.Sub(state.lastAt).Seconds()
 		if diff > 0 {
-			if data.UploadTotal >= lastUp {
-				upSpeed = uint64(float64(data.UploadTotal-lastUp) / diff)
+			if data.UploadTotal >= state.lastUp {
+				upSpeed = uint64(float64(data.UploadTotal-state.lastUp) / diff)
 			}
-			if data.DownloadTotal >= lastDown {
-				downSpeed = uint64(float64(data.DownloadTotal-lastDown) / diff)
+			if data.DownloadTotal >= state.lastDown {
+				downSpeed = uint64(float64(data.DownloadTotal-state.lastDown) / diff)
 			}
 		}
 	}
-	lastUp, lastDown, lastTime = data.UploadTotal, data.DownloadTotal, now
+	state.lastUp, state.lastDown, state.lastAt = data.UploadTotal, data.DownloadTotal, now
+	state.mu.Unlock()
 	writeJSON(w, 200, map[string]any{"up": upSpeed, "down": downSpeed, "conns": len(data.Connections)})
 }
-
-
 
 func (a *App) handleGetLogs(w http.ResponseWriter, r *http.Request) {
 	cmd := exec.Command("journalctl", "-u", "s5m-next", "-n", "100", "--no-pager", "-o", "short-iso")
@@ -433,7 +429,7 @@ func (a *App) handleRotateSubscriptionToken(w http.ResponseWriter, r *http.Reque
 	// reads never expose it. Rotating immediately invalidates the previous URL.
 	writeJSON(w, http.StatusOK, map[string]string{
 		"subscription_path": "/api/v1/subscribe?token=" + token,
-		"message": "订阅密钥已轮换，旧订阅链接立即失效；请妥善保存新链接",
+		"message":           "订阅密钥已轮换，旧订阅链接立即失效；请妥善保存新链接",
 	})
 }
 
@@ -559,10 +555,6 @@ func (a *App) handleImportProxies(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"success": successCount, "fail": len(failReasons), "message": msg})
 }
 
-
-
-
-
 // Save the local Mihomo configuration draft.
 func (a *App) handleSaveConfig(w http.ResponseWriter, r *http.Request) {
 	var in struct {
@@ -579,7 +571,3 @@ func (a *App) handleSaveConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 200, map[string]string{"message": "配置草稿已保存"})
 }
-
-
-
-
