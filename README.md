@@ -37,6 +37,10 @@ Then enable TUN in the S5M settings and publish the configuration. This override
 ## RouterOS
 RouterOS uses VETH, root-dir, envlist and mountlists. The image avoids Docker-only healthchecks, tini, privileged mode and mandatory TUN/device/capability flags. See [docs/ROUTEROS_CONTAINER.md](docs/ROUTEROS_CONTAINER.md) and the [field acceptance runbook](docs/FIELD_ACCEPTANCE.md). RouterOS owns routing/firewall policy; keep Mihomo TUN disabled.
 
+## Reverse-proxy deployments
+
+The login failure limiter uses the TCP peer address by default and ignores forwarded-IP headers. If the admin UI is intentionally placed behind a reverse proxy, set `S5M_TRUSTED_PROXIES` to a comma-separated list of the proxy's exact IP addresses or CIDR ranges (for example, `127.0.0.1/32,10.20.0.0/16`). Only requests whose immediate peer matches this allowlist may use `X-Forwarded-For`; the application walks the chain from right to left and selects the first untrusted address. Invalid CIDRs fail startup, and malformed forwarded chains fall back to the TCP peer. Never add client-controlled networks to this allowlist. The proxy must overwrite or safely append `X-Forwarded-For`.
+
 ## Security
 - No default administrator password; first boot requires `S5M_ADMIN_PASSWORD` >= 12 chars.
 - JWT and Mihomo API secrets are generated once and persisted in SQLite.
