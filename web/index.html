@@ -589,16 +589,6 @@ const safeCopy = async (text) => {
       rotatingSubscriptionToken.value = false;
     };
 
-    const saveConfig = async () => {
-      if (!configYaml.value) return showMsg('配置不能为空', 'warning');
-      savingConfig.value = true;
-      try {
-        const res = await api('/api/v1/config/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ config_yaml: configYaml.value }) });
-        if (res.ok) showMsg('已保存草稿', 'success'); else showMsg(await parseErr(res), 'error');
-      } catch (e) { showMsg(e.message || '保存失败', 'error'); }
-      savingConfig.value = false;
-    };
-
     const publishConfig = async () => {
       if (!configYaml.value) return showMsg('配置不能为空', 'warning');
       publishing.value = true;
@@ -607,7 +597,8 @@ const safeCopy = async (text) => {
         if (!res.ok) { showMsg('保存失败：' + (await parseErr(res)), 'error'); publishing.value = false; return; }
         res = await api('/api/v1/config/publish', { method: 'POST' });
         const d = await res.json().catch(() => ({}));
-        if (res.ok) showMsg(d.message || '已发布到本机 Mihomo', 'success'); else showMsg(d.error || d.message || '发布失败', 'error');
+        if (res.ok && d.ok === true) showMsg(d.message || '已发布到本机 Mihomo', 'success');
+        else showMsg(d.message || d.error || '发布失败', 'error');
       } catch (e) { showMsg(e.message || '发布失败', 'error'); }
       publishing.value = false;
     };
@@ -631,7 +622,7 @@ const safeCopy = async (text) => {
       showImport, importTab, importText, importing,
       switchPage, doLogin, logout,
       loadProxies, openCreateProxy, openEditProxy, saveProxy, deleteProxy, importProxies, handleFileUpload,
-      loadSettings, safeCopy, rotateSubscriptionToken,
+      loadSettings, loadConfig, publishConfig, safeCopy, rotateSubscriptionToken,
       fmtBytes, fmtSpeed
     };
   }
