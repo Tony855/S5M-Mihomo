@@ -679,7 +679,7 @@ const safeCopy = async (text) => {
         document.body.appendChild(link);
         link.click();
         link.remove();
-        URL.revokeObjectURL(url);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
         showMsg('备份下载已开始', 'success');
       } catch (e) { showMsg(e.message || '备份下载失败', 'error'); }
       finally { backupBusy.value = false; }
