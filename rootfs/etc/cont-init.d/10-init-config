@@ -1,3 +1,80 @@
 #!/command/with-contenv sh
 set -eu
+
+data_dir="${S5M_DATA_DIR:-/data}"
+case "$data_dir" in
+  /*) ;;
+  *) echo "S5M_DATA_DIR must be an absolute path" >&2; exit 1 ;;
+esac
+mkdir -p "$data_dir"
+if [ -L "$data_dir" ]; then
+  echo "S5M_DATA_DIR must not be a symlink" >&2
+  exit 1
+fi
+data_root="$(readlink -f "$data_dir")"
+case "$data_root" in
+  /|/proc|/sys|/dev|/run)
+    echo "Refusing unsafe S5M_DATA_DIR: $data_root" >&2
+    exit 1
+    ;;
+esac
+
+db_path="${S5M_DB:-$data_root/s5m.db}"
+config_path="${S5M_CONFIG:-$data_root/config.yaml}"
+backup_dir="${S5M_BACKUP:-$data_root/backups}"
+
+canonical_file_path() {
+  path="$1"
+  case "$path" in
+    /*) ;;
+    *) echo "S5M DB/config/backup paths must be absolute: $path" >&2; exit 1 ;;
+  esac
+  case "$path" in
+    *"/../"*|*/..)
+      echo "S5M DB/config/backup paths must not contain parent traversal: $path" >&2
+      exit 1
+      ;;
+  esac
+  if [ -L "$path" ]; then
+    echo "S5M DB/config paths must not be symlinks: $path" >&2
+    exit 1
+  fi
+  parent="$(dirname "$path")"
+  mkdir -p "$parent"
+  resolved_parent="$(readlink -f "$parent")"
+  case "$resolved_parent/" in
+    "$data_root/"*) ;;
+    *) echo "Configured path escapes S5M_DATA_DIR: $path" >&2; exit 1 ;;
+  esac
+  printf '%s/%s\n' "$resolved_parent" "$(basename "$path")"
+}
+
+db_path="$(canonical_file_path "$db_path")"
+config_path="$(canonical_file_path "$config_path")"
+case "$backup_dir" in
+  /*) ;;
+  *) echo "S5M_BACKUP must be an absolute path" >&2; exit 1 ;;
+esac
+case "$backup_dir" in
+  *"/../"*|*/..)
+    echo "S5M_BACKUP must not contain parent traversal: $backup_dir" >&2
+    exit 1
+    ;;
+esac
+mkdir -p "$backup_dir"
+if [ -L "$backup_dir" ]; then
+  echo "S5M_BACKUP must not be a symlink" >&2
+  exit 1
+fi
+backup_dir="$(readlink -f "$backup_dir")"
+case "$backup_dir/" in
+  "$data_root/"*) ;;
+  *) echo "S5M_BACKUP escapes S5M_DATA_DIR" >&2; exit 1 ;;
+esac
+
+export S5M_DATA_DIR="$data_root"
+export S5M_DB="$db_path"
+export S5M_CONFIG="$config_path"
+export S5M_BACKUP="$backup_dir"
+
 exec /app/s5m-mihomo init-config
