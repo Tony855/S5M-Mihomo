@@ -99,6 +99,16 @@ jobs:
           printf '%s\\n' "$output"
           echo "$output" | grep -q "Configured directory contains a symlink"
           test ! -e "$RUNNER_TEMP/s5m-symlink-outside/created.db"
+          output="$(docker run --rm -v "$RUNNER_TEMP/s5m-outside:/outside" -e S5M_DATA_DIR=/outside/new-data-root -e S5M_ADMIN_PASSWORD=ci-test-password-12345 s5m-mihomo:${{ matrix.arch }}-test 2>&1 || true)"
+          printf '%s\\n' "$output"
+          echo "$output" | grep -q "S5M_DATA_DIR must be /data"
+          test ! -e "$RUNNER_TEMP/s5m-outside/new-data-root"
+          mkdir -p "$RUNNER_TEMP/s5m-data-root-symlink" "$RUNNER_TEMP/s5m-data-root-outside"
+          ln -s /outside "$RUNNER_TEMP/s5m-data-root-symlink/link"
+          output="$(docker run --rm -v "$RUNNER_TEMP/s5m-data-root-symlink:/data" -v "$RUNNER_TEMP/s5m-data-root-outside:/outside" -e S5M_DATA_DIR=/data/link/child -e S5M_ADMIN_PASSWORD=ci-test-password-12345 s5m-mihomo:${{ matrix.arch }}-test 2>&1 || true)"
+          printf '%s\\n' "$output"
+          echo "$output" | grep -q "S5M_DATA_DIR contains a symlink component"
+          test ! -e "$RUNNER_TEMP/s5m-data-root-outside/child"
       - name: Start S6 services and test readiness
         run: |
           mkdir -p "$RUNNER_TEMP/s5m-existing-data"
