@@ -35,7 +35,7 @@ docker compose -f docker-compose.yml -f docker-compose.tun.yml up -d
 Then enable TUN in the S5M settings and publish the configuration. This override grants `NET_ADMIN` and passes `/dev/net/tun` into the container; use it only when you trust the configured proxy nodes and need TUN routing. It is not for RouterOS, which must continue using the VETH profile with TUN disabled.
 
 ## RouterOS
-RouterOS uses VETH, root-dir, envlist and mountlists. The image avoids Docker-only healthchecks, tini, privileged mode and mandatory TUN/device/capability flags. See [docs/ROUTEROS_CONTAINER.md](docs/ROUTEROS_CONTAINER.md). RouterOS owns routing/firewall policy; keep Mihomo TUN disabled.
+RouterOS uses VETH, root-dir, envlist and mountlists. The image avoids Docker-only healthchecks, tini, privileged mode and mandatory TUN/device/capability flags. See [docs/ROUTEROS_CONTAINER.md](docs/ROUTEROS_CONTAINER.md) and the [field acceptance runbook](docs/FIELD_ACCEPTANCE.md). RouterOS owns routing/firewall policy; keep Mihomo TUN disabled.
 
 ## Security
 - No default administrator password; first boot requires `S5M_ADMIN_PASSWORD` >= 12 chars.
