@@ -270,7 +270,7 @@ func TestHandleImportProxiesAcceptsDocumentedTextAndRejectsInvalidPort(t *testin
 		t.Fatalf("invalid port was persisted or valid row was lost: %#v", proxies)
 	}
 }
- 
+
 func TestHandleSaveConfigUsesStrictBoundedJSONDecoder(t *testing.T) {
 	store, err := OpenStore(t.TempDir() + "/s5m.db")
 	if err != nil {
