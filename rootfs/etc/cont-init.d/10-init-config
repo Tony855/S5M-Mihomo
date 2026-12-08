@@ -21,8 +21,9 @@ if [ "$data_dir" != "$data_root" ]; then
   exit 1
 fi
 case "$data_root" in
-  /|/proc|/sys|/dev|/run)
-    echo "Refusing unsafe S5M_DATA_DIR: $data_root" >&2
+  /data|/data/*) ;;
+  *)
+    echo "S5M_DATA_DIR must be /data or a dedicated subdirectory under /data: $data_root" >&2
     exit 1
     ;;
 esac
