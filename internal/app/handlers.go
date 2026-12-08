@@ -409,6 +409,7 @@ func (a *App) handleMonitorTraffic(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleGetLogs(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, map[string]string{
 		"source": "s5m-process",
 		"retention": "最近 100 行；内存环形缓冲区，进程重启后清空",
