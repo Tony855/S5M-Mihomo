@@ -125,6 +125,7 @@ jobs:
           S5M_ADMIN_PASSWORD=ci-test-password-12345 docker compose config > /tmp/compose-config.yml
           grep -F '127.0.0.1' /tmp/compose-config.yml
           test "$(grep -c '127.0.0.1' /tmp/compose-config.yml)" -ge 3
+          ! grep -Eq '9090:|privileged:|cap_add:|devices:|/dev/net/tun' /tmp/compose-config.yml
       - name: Validate opt-in Docker TUN profile
         run: |
           S5M_ADMIN_PASSWORD=ci-test-password-12345 docker compose -f docker-compose.yml -f docker-compose.tun.yml config > /tmp/compose-tun.yml
