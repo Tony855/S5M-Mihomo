@@ -3,6 +3,6 @@ set -eu
 data_dir="${S5M_DATA_DIR:-/data}"
 config_path="${MIHOMO_CONFIG_PATH:-${S5M_CONFIG:-$data_dir/config.yaml}}"
 if [ "${S5M_TUN_CAPABILITY:-}" = "enabled" ]; then
-  exec setpriv --reuid=10001 --regid=10001 --clear-groups --keep-caps --inh-caps=+net_admin --ambient-caps=+net_admin -- /opt/mihomo/mihomo -d "$data_dir" -f "$config_path"
+  exec setpriv --reuid=10001 --regid=10001 --clear-groups --inh-caps=+net_admin --ambient-caps=+net_admin -- /opt/mihomo/mihomo -d "$data_dir" -f "$config_path"
 fi
 exec s6-setuidgid s5m /opt/mihomo/mihomo -d "$data_dir" -f "$config_path"
