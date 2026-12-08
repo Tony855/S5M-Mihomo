@@ -590,17 +590,21 @@ const safeCopy = async (text) => {
     };
 
     const publishConfig = async () => {
-      if (!configYaml.value) return showMsg('配置不能为空', 'warning');
       publishing.value = true;
       try {
-        let res = await api('/api/v1/config/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ config_yaml: configYaml.value }) });
-        if (!res.ok) { showMsg('保存失败：' + (await parseErr(res)), 'error'); publishing.value = false; return; }
-        res = await api('/api/v1/config/publish', { method: 'POST' });
+        const res = await api('/api/v1/config/publish', { method: 'POST' });
         const d = await res.json().catch(() => ({}));
-        if (res.ok && d.ok === true) showMsg(d.message || '已发布到本机 Mihomo', 'success');
-        else showMsg(d.message || d.error || '发布失败', 'error');
-      } catch (e) { showMsg(e.message || '发布失败', 'error'); }
-      publishing.value = false;
+        if (res.ok && d.ok === true) {
+          showMsg(d.message || '已发布到本机 Mihomo', 'success');
+          await loadConfig();
+        } else {
+          showMsg(d.message || d.error || '发布失败', 'error');
+        }
+      } catch (e) {
+        showMsg(e.message || '发布失败', 'error');
+      } finally {
+        publishing.value = false;
+      }
     };
 
     onMounted(() => {
