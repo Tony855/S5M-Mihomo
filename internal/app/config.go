@@ -40,7 +40,7 @@ func randomHex(n int) (string, error) {
 func LoadEnv() Config {
 	dataDir := filepath.Clean(env("S5M_DATA_DIR", "/data"))
 	dbPath := env("S5M_DB", filepath.Join(dataDir, "s5m.db"))
-	configPath := env("S5M_CONFIG", filepath.Join(dataDir, "config.yaml"))
+	configPath := env("S5M_CONFIG", env("MIHOMO_CONFIG_PATH", filepath.Join(dataDir, "config.yaml")))
 	backupDir := env("S5M_BACKUP", filepath.Join(dataDir, "backups"))
 	return Config{
 		Addr:             env("S5M_ADDR", ":8081"),
