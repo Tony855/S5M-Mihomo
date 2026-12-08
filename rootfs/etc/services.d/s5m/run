@@ -1,3 +1,4 @@
 #!/command/with-contenv sh
 set -eu
+umask 077
 exec s6-setuidgid s5m /app/s5m-mihomo serve
