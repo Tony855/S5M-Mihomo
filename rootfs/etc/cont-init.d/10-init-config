@@ -7,26 +7,53 @@ while [ "$data_dir" != "/" ] && [ "${data_dir%/}" != "$data_dir" ]; do
   data_dir="${data_dir%/}"
 done
 case "$data_dir" in
-  /*) ;;
-  *) echo "S5M_DATA_DIR must be an absolute path" >&2; exit 1 ;;
+  /data|/data/*) ;;
+  *)
+    echo "S5M_DATA_DIR must be /data or a dedicated subdirectory under /data: $data_dir" >&2
+    exit 1
+    ;;
 esac
-mkdir -p "$data_dir"
-if [ -L "$data_dir" ]; then
-  echo "S5M_DATA_DIR must not be a symlink" >&2
+case "$data_dir" in
+  *"/../"*|*/..|*"/./"*|*/.)
+    echo "S5M_DATA_DIR must not contain traversal or dot components: $data_dir" >&2
+    exit 1
+    ;;
+esac
+if [ -L /data ]; then
+  echo "The /data mount point must not be a symlink" >&2
   exit 1
+fi
+if [ ! -d /data ]; then
+  mkdir /data
+fi
+relative="${data_dir#/data/}"
+if [ "$data_dir" != "/data" ]; then
+  current="/data"
+  while [ -n "$relative" ]; do
+    component="${relative%%/*}"
+    if [ "$relative" = "$component" ]; then
+      relative=""
+    else
+      relative="${relative#*/}"
+    fi
+    [ -n "$component" ] || { echo "Invalid empty S5M_DATA_DIR path component: $data_dir" >&2; exit 1; }
+    current="$current/$component"
+    if [ -L "$current" ]; then
+      echo "S5M_DATA_DIR contains a symlink component: $current" >&2
+      exit 1
+    fi
+    if [ -e "$current" ]; then
+      [ -d "$current" ] || { echo "S5M_DATA_DIR component is not a directory: $current" >&2; exit 1; }
+    else
+      mkdir "$current"
+    fi
+  done
 fi
 data_root="$(readlink -f "$data_dir")"
 if [ "$data_dir" != "$data_root" ]; then
   echo "S5M_DATA_DIR must be a canonical path without symlink components: $data_dir" >&2
   exit 1
 fi
-case "$data_root" in
-  /data|/data/*) ;;
-  *)
-    echo "S5M_DATA_DIR must be /data or a dedicated subdirectory under /data: $data_root" >&2
-    exit 1
-    ;;
-esac
 
 db_path="${S5M_DB:-$data_root/s5m.db}"
 config_path="${S5M_CONFIG:-${MIHOMO_CONFIG_PATH:-$data_root/config.yaml}}"
@@ -35,15 +62,51 @@ while [ "$backup_dir" != "/" ] && [ "${backup_dir%/}" != "$backup_dir" ]; do
   backup_dir="${backup_dir%/}"
 done
 
+ensure_data_directory() {
+  directory="$1"
+  case "$directory" in
+    "$data_root") return 0 ;;
+    "$data_root"/*) ;;
+    *) echo "Configured directory escapes S5M_DATA_DIR: $directory" >&2; exit 1 ;;
+  esac
+  case "$directory" in
+    *"/../"*|*/..|*"/./"*|*/.)
+      echo "Configured directory must not contain traversal or dot components: $directory" >&2
+      exit 1
+      ;;
+  esac
+  relative="${directory#"$data_root"/}"
+  current="$data_root"
+  while [ -n "$relative" ]; do
+    component="${relative%%/*}"
+    if [ "$relative" = "$component" ]; then
+      relative=""
+    else
+      relative="${relative#*/}"
+    fi
+    [ -n "$component" ] || { echo "Invalid empty path component: $directory" >&2; exit 1; }
+    current="$current/$component"
+    if [ -L "$current" ]; then
+      echo "Configured directory contains a symlink: $current" >&2
+      exit 1
+    fi
+    if [ -e "$current" ]; then
+      [ -d "$current" ] || { echo "Configured path component is not a directory: $current" >&2; exit 1; }
+    else
+      mkdir "$current"
+    fi
+  done
+}
+
 canonical_file_path() {
   path="$1"
   case "$path" in
-    /*) ;;
-    *) echo "S5M DB/config paths must be absolute: $path" >&2; exit 1 ;;
+    "$data_root"/*) ;;
+    *) echo "Configured path escapes S5M_DATA_DIR: $path" >&2; exit 1 ;;
   esac
   case "$path" in
-    *"/../"*|*/..)
-      echo "S5M DB/config paths must not contain parent traversal: $path" >&2
+    *"/../"*|*/..|*"/./"*|*/.)
+      echo "S5M DB/config paths must not contain traversal or dot components: $path" >&2
       exit 1
       ;;
   esac
@@ -52,12 +115,12 @@ canonical_file_path() {
     exit 1
   fi
   parent="$(dirname "$path")"
-  mkdir -p "$parent"
+  ensure_data_directory "$parent"
   resolved_parent="$(readlink -f "$parent")"
-  case "$resolved_parent/" in
-    "$data_root/"*) ;;
-    *) echo "Configured path escapes S5M_DATA_DIR: $path" >&2; exit 1 ;;
-  esac
+  if [ "$resolved_parent" != "$parent" ]; then
+    echo "Configured path parent must be canonical: $parent" >&2
+    exit 1
+  fi
   canonical="$resolved_parent/$(basename "$path")"
   if [ "$canonical" != "$path" ]; then
     echo "Configured path must be canonical: $path (expected $canonical)" >&2
@@ -68,20 +131,10 @@ canonical_file_path() {
 canonical_file_path "$db_path"
 canonical_file_path "$config_path"
 case "$backup_dir" in
-  /*) ;;
-  *) echo "S5M_BACKUP must be an absolute path" >&2; exit 1 ;;
+  "$data_root"|"$data_root"/*) ;;
+  *) echo "S5M_BACKUP escapes S5M_DATA_DIR: $backup_dir" >&2; exit 1 ;;
 esac
-case "$backup_dir" in
-  *"/../"*|*/..)
-    echo "S5M_BACKUP must not contain parent traversal: $backup_dir" >&2
-    exit 1
-    ;;
-esac
-mkdir -p "$backup_dir"
-if [ -L "$backup_dir" ]; then
-  echo "S5M_BACKUP must not be a symlink" >&2
-  exit 1
-fi
+ensure_data_directory "$backup_dir"
 resolved_backup="$(readlink -f "$backup_dir")"
 case "$resolved_backup/" in
   "$data_root/"*) ;;
