@@ -1,3 +1,3 @@
 #!/command/with-contenv sh
 set -eu
-exec /app/s5m-mihomo serve
+exec s6-setuidgid s5m /app/s5m-mihomo serve
