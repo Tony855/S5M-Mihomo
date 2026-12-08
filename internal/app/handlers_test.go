@@ -215,7 +215,6 @@ func TestMonitorTrafficConcurrentRequestsAreRaceFree(t *testing.T) {
 	wg.Wait()
 }
 
-
 func TestHandleImportProxiesAcceptsFrontendStructuredPayload(t *testing.T) {
 	store, err := OpenStore(t.TempDir() + "/s5m.db")
 	if err != nil {

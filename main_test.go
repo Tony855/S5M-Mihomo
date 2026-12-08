@@ -69,7 +69,6 @@ func TestWriteInitialConfigAtomicallyReplacesSymlink(t *testing.T) {
 	}
 }
 
-
 func TestEmbeddedAdminPageExportsConfigurationActions(t *testing.T) {
 	page, err := webFS.ReadFile("web/index.html")
 	if err != nil {

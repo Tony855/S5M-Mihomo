@@ -608,7 +608,7 @@ func (a *App) handleImportProxies(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success": successCount,
-		"fail": len(failReasons),
+		"fail":    len(failReasons),
 		"message": strings.Join(failReasons, "; "),
 	})
 }
