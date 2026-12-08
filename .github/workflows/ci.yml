@@ -104,8 +104,11 @@ jobs:
           test "$(docker exec s5m-mihomo-test stat -c %u /data/legacy-root-owned)" = "10001"
           test "$(docker exec s5m-mihomo-test stat -c %a /data/legacy-root-owned)" = "600"
           mihomo_pid="$(docker exec s5m-mihomo-test pidof mihomo)"
-          cap_eff="$(docker exec s5m-mihomo-test awk '/^CapEff:/ {print $2}' "/proc/$mihomo_pid/status")"
-          test "$((0x$cap_eff & 0x1000))" -eq 0
+          mihomo_cap_eff="$(docker exec s5m-mihomo-test awk '/^CapEff:/ {print $2}' "/proc/$mihomo_pid/status")"
+          test "$((0x$mihomo_cap_eff))" -eq 0
+          app_pid="$(docker exec s5m-mihomo-test pidof s5m-mihomo)"
+          app_cap_eff="$(docker exec s5m-mihomo-test awk '/^CapEff:/ {print $2}' "/proc/$app_pid/status")"
+          test "$((0x$app_cap_eff))" -eq 0
       - name: Verify opt-in TUN capability is retained by non-root Mihomo
         run: |
           docker run -d --name s5m-mihomo-tun-cap-test --cap-add NET_ADMIN -e S5M_TUN_CAPABILITY=enabled -e S5M_ADMIN_PASSWORD=ci-test-password-12345 s5m-mihomo:${{ matrix.arch }}-test
@@ -121,6 +124,7 @@ jobs:
           test "$uid" = "10001"
           cap_eff="$(docker exec s5m-mihomo-tun-cap-test awk '/^CapEff:/ {print $2}' "/proc/$pid/status")"
           test "$((0x$cap_eff & 0x1000))" -ne 0
+          test "$((0x$cap_eff & ~0x1000))" -eq 0
           docker stop --time 20 s5m-mihomo-tun-cap-test
           docker rm s5m-mihomo-tun-cap-test
       - name: Verify DNS fails closed without enabled proxy nodes
