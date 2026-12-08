@@ -60,9 +60,11 @@ dns:
         - '*.local'
         - '*.msftconnecttest.com'
         - '*.msftncsi.com'
+    # Bootstrap resolvers use DNS-over-TLS by IP, avoiding plaintext DNS
+    # when resolving the hostnames of the DoH upstreams below.
     default-nameserver:
-        - 223.5.5.5
-        - 119.29.29.29
+        - tls://1.1.1.1
+        - tls://1.0.0.1
     nameserver:
         - https://dns.alidns.com/dns-query
         - https://doh.pub/dns-query

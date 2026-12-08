@@ -148,6 +148,13 @@ func TestApplyTunSettingDefaultsToDisabled(t *testing.T) {
 	if !strings.Contains(got, "dns:\n    enable: true\n    ipv6: false") {
 		t.Fatal("DNS AAAA resolution must remain explicitly disabled by default")
 	}
+	if !strings.Contains(got, "default-nameserver:\n        - tls://1.1.1.1\n        - tls://1.0.0.1") {
+		t.Fatal("DNS bootstrap resolvers must use encrypted DNS-over-TLS endpoints")
+	}
+	if strings.Contains(got, "default-nameserver:\n        - 223.5.5.5") ||
+		strings.Contains(got, "default-nameserver:\n        - 119.29.29.29") {
+		t.Fatal("plaintext DNS bootstrap resolvers must not be generated")
+	}
 }
 
 func TestApplyTunSettingEnablesOnlyOnExplicitOptIn(t *testing.T) {
