@@ -88,9 +88,9 @@ rules:__RULES__
 const dnsProxyGroupName = "S5M_DNS_EGRESS"
 
 type proxyGroupOut struct {
-    Name string `yaml:"name"`
-    Type string `yaml:"type"`
-    Proxies []string `yaml:"proxies"`
+	Name    string   `yaml:"name"`
+	Type    string   `yaml:"type"`
+	Proxies []string `yaml:"proxies"`
 }
 
 type proxyOut struct {
@@ -228,8 +228,8 @@ func buildConfigFromProxies(proxies []Proxy, secret string) (string, error) {
 	}
 	dnsMembers = append(dnsMembers, "REJECT")
 	groupYAML, err := yaml.Marshal([]proxyGroupOut{{
-		Name: dnsProxyGroupName,
-		Type: "select",
+		Name:    dnsProxyGroupName,
+		Type:    "select",
 		Proxies: dnsMembers,
 	}})
 	if err != nil {
