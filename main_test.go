@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -65,5 +66,19 @@ func TestWriteInitialConfigAtomicallyReplacesSymlink(t *testing.T) {
 	}
 	if string(targetContents) != "do-not-overwrite" {
 		t.Fatalf("symlink target was modified: %q", targetContents)
+	}
+}
+
+
+func TestEmbeddedAdminPageExportsConfigurationActions(t *testing.T) {
+	page, err := webFS.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := string(page)
+	for _, action := range []string{"loadConfig, publishConfig", "@click=\"loadConfig\"", "@click=\"publishConfig\""} {
+		if !strings.Contains(source, action) {
+			t.Errorf("admin page is missing configuration action binding %q", action)
+		}
 	}
 }
