@@ -155,7 +155,6 @@ func (a *App) getOrCreateMihomoSecret(key string) (string, error) {
 	return secret, nil
 }
 
-
 func buildConfigFromProxies(proxies []Proxy, secret string) (string, error) {
 	eligible := func(p Proxy) bool {
 		return p.Enabled && p.Mode != "direct" && p.Mode != "reject"
@@ -279,7 +278,6 @@ func buildConfigFromProxies(proxies []Proxy, secret string) (string, error) {
 	out = strings.Replace(out, "__RULES__", rulesYAML, 1)
 	return out, nil
 }
-
 
 // writeAtomicFile replaces path only after the complete file has been written and synced.
 func writeAtomicFile(path string, data []byte, mode os.FileMode) error {
