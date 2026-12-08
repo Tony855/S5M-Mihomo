@@ -101,20 +101,20 @@ jobs:
               def handle(self):
                   request = self.rfile.readline().decode("ascii", "replace").strip()
                   parts = request.split()
-                  while self.rfile.readline() not in (b"\\r\\n", b"\\n", b""):
+                  while self.rfile.readline() not in (b"\r\n", b"\n", b""):
                       pass
                   with open("/data/dns-proxy.log", "a", encoding="utf-8") as log:
-                      log.write(request + "\\n")
+                      log.write(request + "\n")
                   if len(parts) < 2 or parts[0] != "CONNECT":
-                      self.wfile.write(b"HTTP/1.1 405 Method Not Allowed\\r\\n\\r\\n")
+                      self.wfile.write(b"HTTP/1.1 405 Method Not Allowed\r\n\r\n")
                       return
                   host, port = parts[1].rsplit(":", 1)
                   try:
                       upstream = socket.create_connection((host, int(port)), timeout=10)
                   except OSError:
-                      self.wfile.write(b"HTTP/1.1 502 Bad Gateway\\r\\n\\r\\n")
+                      self.wfile.write(b"HTTP/1.1 502 Bad Gateway\r\n\r\n")
                       return
-                  self.wfile.write(b"HTTP/1.1 200 Connection Established\\r\\n\\r\\n")
+                  self.wfile.write(b"HTTP/1.1 200 Connection Established\r\n\r\n")
                   self.connection.setblocking(False)
                   upstream.setblocking(False)
                   try:
@@ -145,12 +145,12 @@ jobs:
             -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
             -d '{"name":"ci-dns-proxy","mode":"proxy","type":"http","server":"127.0.0.1","port":18081,"enabled":true}' >/dev/null
           published="$(curl -fsS -X POST http://127.0.0.1:18080/api/v1/config/publish -H "Authorization: Bearer $token")"
-          printf '%s\\n' "$published"
+          printf '%s\n' "$published"
           echo "$published" | jq -e '.ok == true'
           answer="$(docker exec s5m-mihomo-test dig @127.0.0.1 -p 5353 example.com TXT +time=8 +tries=1 +noall +comments +answer)"
-          printf '%s\\n' "$answer"
+          printf '%s\n' "$answer"
           echo "$answer" | grep -q 'status: NOERROR'
-          docker exec s5m-mihomo-test grep -Eq '^CONNECT (dns\\.alidns\\.com|doh\\.pub|dns\\.cloudflare\\.com|dns\\.google):443' /data/dns-proxy.log
+          docker exec s5m-mihomo-test grep -Eq '^CONNECT (dns\.alidns\.com|doh\.pub|dns\.cloudflare\.com|dns\.google):443' /data/dns-proxy.log
 
       - name: Verify S6 restarts crashed long-running services
         run: |
