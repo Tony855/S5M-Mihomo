@@ -76,7 +76,7 @@ func TestEmbeddedAdminPageExportsConfigurationActions(t *testing.T) {
 		t.Fatal(err)
 	}
 	source := string(page)
-	for _, action := range []string{"loadConfig, publishConfig", "@click=\"loadConfig\"", "@click=\"publishConfig\""} {
+	for _, action := range []string{"loadConfig, publishConfig", "@click=\"loadConfig\"", "@click=\"publishConfig\"", "source_cidr: '0.0.0.0/0', enabled: true"} {
 		if !strings.Contains(source, action) {
 			t.Errorf("admin page is missing configuration action binding %q", action)
 		}
