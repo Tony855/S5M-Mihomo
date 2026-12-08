@@ -78,6 +78,9 @@ jobs:
           output="$(docker run --rm -e S5M_ADMIN_PASSWORD=ci-test-password-12345 -e S5M_DB=/tmp/escape.db s5m-mihomo:${{ matrix.arch }}-test 2>&1 || true)"
           printf '%s\\n' "$output"
           echo "$output" | grep -q "Configured path escapes S5M_DATA_DIR"
+          output="$(docker run --rm -e S5M_DATA_DIR=/etc -e S5M_ADMIN_PASSWORD=ci-test-password-12345 s5m-mihomo:${{ matrix.arch }}-test 2>&1 || true)"
+          printf '%s\\n' "$output"
+          echo "$output" | grep -q "S5M_DATA_DIR must be /data"
       - name: Start S6 services and test readiness
         run: |
           mkdir -p "$RUNNER_TEMP/s5m-existing-data"
