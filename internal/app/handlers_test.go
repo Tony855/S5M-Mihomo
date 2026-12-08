@@ -270,3 +270,41 @@ func TestHandleImportProxiesAcceptsDocumentedTextAndRejectsInvalidPort(t *testin
 		t.Fatalf("invalid port was persisted or valid row was lost: %#v", proxies)
 	}
 }
+
+func TestHandleSaveConfigUsesStrictBoundedJSONDecoder(t *testing.T) {
+	store, err := OpenStore(t.TempDir() + "/s5m.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+
+	a := &App{store: store}
+	cases := []struct {
+		name string
+		body string
+		want int
+	}{
+		{name: "valid draft", body: `{"config_yaml":"mixed-port: 7890"}`, want: http.StatusOK},
+		{name: "unknown field", body: `{"config_yaml":"mixed-port: 7890","unexpected":true}`, want: http.StatusBadRequest},
+		{name: "trailing JSON", body: `{"config_yaml":"mixed-port: 7890"} {"config_yaml":"mixed-port: 7891"}`, want: http.StatusBadRequest},
+		{name: "oversized body", body: `{"config_yaml":"` + strings.Repeat("x", maxJSONRequestBody) + `"}`, want: http.StatusBadRequest},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/config/save", strings.NewReader(tc.body))
+			rec := httptest.NewRecorder()
+			a.handleSaveConfig(rec, req)
+			if rec.Code != tc.want {
+				t.Fatalf("status = %d, want %d; body=%s", rec.Code, tc.want, rec.Body.String())
+			}
+		})
+	}
+
+	settings, err := store.GetSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settings["config_yaml"] != "mixed-port: 7890" {
+		t.Fatalf("invalid requests changed saved draft: %q", settings["config_yaml"])
+	}
+}
