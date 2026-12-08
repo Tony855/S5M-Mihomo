@@ -65,12 +65,15 @@ dns:
     default-nameserver:
         - tls://1.1.1.1
         - tls://1.0.0.1
+    proxy-server-nameserver:
+        - tls://1.1.1.1
+        - tls://1.0.0.1
     nameserver:
-        - https://dns.alidns.com/dns-query
-        - https://doh.pub/dns-query
+        - https://dns.alidns.com/dns-query#S5M_DNS_EGRESS
+        - https://doh.pub/dns-query#S5M_DNS_EGRESS
     fallback:
-        - https://dns.cloudflare.com/dns-query
-        - https://dns.google/dns-query
+        - https://dns.cloudflare.com/dns-query#S5M_DNS_EGRESS
+        - https://dns.google/dns-query#S5M_DNS_EGRESS
     fallback-filter:
         geoip: true
         geoip-code: CN
@@ -78,8 +81,17 @@ dns:
             - 240.0.0.0/4
 
 proxies:__PROXIES__
+proxy-groups:__PROXY_GROUPS__
 rules:__RULES__
 `
+
+const dnsProxyGroupName = "S5M_DNS_EGRESS"
+
+type proxyGroupOut struct {
+    Name string `yaml:"name"`
+    Type string `yaml:"type"`
+    Proxies []string `yaml:"proxies"`
+}
 
 type proxyOut struct {
 	Name   string         `yaml:"name"`
@@ -205,6 +217,26 @@ func buildConfigFromProxies(proxies []Proxy, secret string) (string, error) {
 		proxiesYAML = "\n" + indent(string(b), "    ")
 	}
 
+	// Pin all DoH transports to a dedicated group. REJECT is always present
+	// as a fail-closed choice; DIRECT is never included as a DNS fallback.
+	dnsMembers := make([]string, 0, len(outs)+1)
+	for _, p := range outs {
+		if p.Name == dnsProxyGroupName {
+			return "", fmt.Errorf("代理名称 %q 与保留的 DNS 出口组名称冲突", dnsProxyGroupName)
+		}
+		dnsMembers = append(dnsMembers, p.Name)
+	}
+	dnsMembers = append(dnsMembers, "REJECT")
+	groupYAML, err := yaml.Marshal([]proxyGroupOut{{
+		Name: dnsProxyGroupName,
+		Type: "select",
+		Proxies: dnsMembers,
+	}})
+	if err != nil {
+		return "", err
+	}
+	proxyGroupsYAML := "\n" + indent(string(groupYAML), "    ")
+
 	rules := []string{
 		"DOMAIN-KEYWORD,221111cdn,REJECT",
 		"DOMAIN-SUFFIX,221111cdn,REJECT",
@@ -277,6 +309,7 @@ func buildConfigFromProxies(proxies []Proxy, secret string) (string, error) {
 	}
 	out := strings.Replace(baseTemplate, "__S5M_MIHOMO_SECRET__", secret, 1)
 	out = strings.Replace(out, "__PROXIES__", proxiesYAML, 1)
+	out = strings.Replace(out, "__PROXY_GROUPS__", proxyGroupsYAML, 1)
 	out = strings.Replace(out, "__RULES__", rulesYAML, 1)
 	return out, nil
 }
