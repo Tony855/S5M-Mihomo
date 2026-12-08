@@ -43,6 +43,6 @@ COPY --from=go-builder /out/s5m-mihomo /app/s5m-mihomo
 COPY --from=mihomo-fetch /mihomo /opt/mihomo/mihomo
 RUN setcap cap_net_admin+ep /opt/mihomo/mihomo && getcap /opt/mihomo/mihomo
 COPY rootfs/ /
-ENV S5M_ADDR=:8081 S5M_DATA_DIR=/data S5M_DB=/data/s5m.db S5M_CONFIG=/data/config.yaml S5M_BACKUP=/data/backups MIHOMO_API=http://127.0.0.1:9090 MIHOMO_CONFIG_PATH=/data/config.yaml S6_BEHAVIOUR_IF_STAGE2_FAILS=2
+ENV S5M_ADDR=:8081 S5M_DATA_DIR=/data MIHOMO_API=http://127.0.0.1:9090 S6_BEHAVIOUR_IF_STAGE2_FAILS=2
 EXPOSE 8081 7890 5353/tcp 5353/udp
 ENTRYPOINT ["/init"]
