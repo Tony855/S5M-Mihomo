@@ -79,7 +79,23 @@ func TestBuildConfigRejectsInvalidCIDR(t *testing.T) {
 	}
 }
 
-func TestBuildConfigRejectsOverlappingCIDRs(t *testing.T) { p:=[]Proxy{{Name:"wide",Mode:"proxy",Type:"socks5",Server:"192.0.2.10",Port:1080,SourceCIDR:"192.168.1.0/24",Enabled:true},{Name:"narrow",Mode:"proxy",Type:"socks5",Server:"192.0.2.11",Port:1080,SourceCIDR:"192.168.1.10/32",Enabled:true}}; if _,err:=buildConfigFromProxies(p,"test-secret"); err==nil { t.Fatal("overlapping source CIDRs must be rejected") } }
+func TestBuildConfigRejectsOverlappingCIDRs(t *testing.T) {
+	proxies := []Proxy{
+		{
+			Name: "wide", Mode: "proxy", Type: "socks5",
+			Server: "192.0.2.10", Port: 1080,
+			SourceCIDR: "192.168.1.0/24", Enabled: true,
+		},
+		{
+			Name: "narrow", Mode: "proxy", Type: "socks5",
+			Server: "192.0.2.11", Port: 1080,
+			SourceCIDR: "192.168.1.10/32", Enabled: true,
+		},
+	}
+	if _, err := buildConfigFromProxies(proxies, "test-secret"); err == nil {
+		t.Fatal("overlapping source CIDRs must be rejected")
+	}
+}
 
 func TestWriteAtomicFileReplacesContentsAndKeepsPrivateMode(t *testing.T) {
 	dir := t.TempDir()
