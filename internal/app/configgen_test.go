@@ -189,7 +189,7 @@ func TestBuildConfigPinsDoHToFailClosedProxyGroup(t *testing.T) {
 	}
 	if !strings.Contains(config, "name: S5M_DNS_EGRESS") ||
 		!strings.Contains(config, "type: select") ||
-		!strings.Contains(config, "proxies:\n      - REJECT") {
+		!strings.Contains(config, "proxies:\n                - REJECT") {
 		t.Fatalf("empty proxy inventory must generate a reject-only DNS egress group:\n%s", config)
 	}
 	if strings.Contains(config, "https://dns.alidns.com/dns-query\n") ||
