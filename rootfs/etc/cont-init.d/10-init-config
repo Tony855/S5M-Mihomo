@@ -12,6 +12,10 @@ if [ -L "$data_dir" ]; then
   exit 1
 fi
 data_root="$(readlink -f "$data_dir")"
+if [ "$data_dir" != "$data_root" ]; then
+  echo "S5M_DATA_DIR must be a canonical path without symlink components: $data_dir" >&2
+  exit 1
+fi
 case "$data_root" in
   /|/proc|/sys|/dev|/run)
     echo "Refusing unsafe S5M_DATA_DIR: $data_root" >&2
@@ -27,11 +31,11 @@ canonical_file_path() {
   path="$1"
   case "$path" in
     /*) ;;
-    *) echo "S5M DB/config/backup paths must be absolute: $path" >&2; exit 1 ;;
+    *) echo "S5M DB/config paths must be absolute: $path" >&2; exit 1 ;;
   esac
   case "$path" in
     *"/../"*|*/..)
-      echo "S5M DB/config/backup paths must not contain parent traversal: $path" >&2
+      echo "S5M DB/config paths must not contain parent traversal: $path" >&2
       exit 1
       ;;
   esac
@@ -46,11 +50,15 @@ canonical_file_path() {
     "$data_root/"*) ;;
     *) echo "Configured path escapes S5M_DATA_DIR: $path" >&2; exit 1 ;;
   esac
-  printf '%s/%s\n' "$resolved_parent" "$(basename "$path")"
+  canonical="$resolved_parent/$(basename "$path")"
+  if [ "$canonical" != "$path" ]; then
+    echo "Configured path must be canonical: $path (expected $canonical)" >&2
+    exit 1
+  fi
 }
 
-db_path="$(canonical_file_path "$db_path")"
-config_path="$(canonical_file_path "$config_path")"
+canonical_file_path "$db_path"
+canonical_file_path "$config_path"
 case "$backup_dir" in
   /*) ;;
   *) echo "S5M_BACKUP must be an absolute path" >&2; exit 1 ;;
@@ -66,15 +74,40 @@ if [ -L "$backup_dir" ]; then
   echo "S5M_BACKUP must not be a symlink" >&2
   exit 1
 fi
-backup_dir="$(readlink -f "$backup_dir")"
-case "$backup_dir/" in
+resolved_backup="$(readlink -f "$backup_dir")"
+case "$resolved_backup/" in
   "$data_root/"*) ;;
-  *) echo "S5M_BACKUP escapes S5M_DATA_DIR" >&2; exit 1 ;;
+  *) echo "S5M_BACKUP escapes S5M_DATA_DIR: $backup_dir" >&2; exit 1 ;;
 esac
+if [ "$resolved_backup" != "$backup_dir" ]; then
+  echo "S5M_BACKUP must be a canonical path: $backup_dir" >&2
+  exit 1
+fi
+if [ -n "${MIHOMO_CONFIG_PATH:-}" ] && [ "$MIHOMO_CONFIG_PATH" != "$config_path" ]; then
+  echo "MIHOMO_CONFIG_PATH must match S5M_CONFIG (or be unset)" >&2
+  exit 1
+fi
 
-export S5M_DATA_DIR="$data_root"
-export S5M_DB="$db_path"
-export S5M_CONFIG="$config_path"
-export S5M_BACKUP="$backup_dir"
+/app/s5m-mihomo init-config
 
-exec /app/s5m-mihomo init-config
+if [ -n "$(find "$data_root" -type l -print -quit)" ]; then
+  echo "Symlinks inside S5M_DATA_DIR are not supported by the non-root runtime" >&2
+  exit 1
+fi
+
+marker="$data_root/.s5m-owner-migrated-v1"
+needs_migration=0
+if [ ! -f "$marker" ] || [ "$(stat -c %u "$marker")" != "10001" ]; then
+  needs_migration=1
+elif [ -n "$(find "$data_root" -xdev ! -uid 10001 -print -quit)" ]; then
+  needs_migration=1
+fi
+
+if [ "$needs_migration" = "1" ]; then
+  find "$data_root" -xdev -exec chown -h 10001:10001 {} +
+  find "$data_root" -xdev -type d -exec chmod 0700 {} +
+  find "$data_root" -xdev -type f -exec chmod 0600 {} +
+  : > "$marker"
+  chown 10001:10001 "$marker"
+  chmod 0600 "$marker"
+fi
