@@ -73,6 +73,12 @@ jobs:
           tags: s5m-mihomo:${{ matrix.arch }}-test
       - name: Check bundled processes
         run: docker run --rm --entrypoint /bin/sh s5m-mihomo:${{ matrix.arch }}-test -c "test -x /init && test -x /app/s5m-mihomo && test -x /opt/mihomo/mihomo && test -x /etc/cont-init.d/10-init-config && test -x /etc/services.d/mihomo/run && test -x /etc/services.d/s5m/run && /opt/mihomo/mihomo -v"
+      - name: Reject persistent paths outside the data root
+        run: |
+          if docker run --rm -e S5M_ADMIN_PASSWORD=ci-test-password-12345 -e S5M_DB=/tmp/escape.db s5m-mihomo:${{ matrix.arch }}-test; then
+            echo "An external DB path must be rejected before startup" >&2
+            exit 1
+          fi
       - name: Start S6 services and test readiness
         run: |
           mkdir -p "$RUNNER_TEMP/s5m-existing-data"
