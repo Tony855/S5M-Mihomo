@@ -129,7 +129,6 @@ func TestWriteAtomicFileReplacesContentsAndKeepsPrivateMode(t *testing.T) {
 	}
 }
 
-
 func TestApplyTunSettingDefaultsToDisabled(t *testing.T) {
 	config, err := buildConfigFromProxies(nil, "test-secret")
 	if err != nil {
