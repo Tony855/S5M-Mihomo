@@ -273,7 +273,7 @@
             <el-table-column prop="created_at" label="创建时间" min-width="170"></el-table-column>
             <el-table-column label="操作" width="110">
               <template #default="scope">
-                <el-button size="small" type="warning" @click="rollbackVersion(scope.row)" :disabled="scope.row.status === 'active'">回滚</el-button>
+                <el-button size="small" type="warning" @click="rollbackVersion(scope.row)">回滚</el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -709,7 +709,7 @@ const safeCopy = async (text) => {
 
     const rollbackVersion = async (row) => {
       if (!row || !row.version) return;
-      if (!window.confirm('确定回滚到配置版本 #' + row.version + '？回滚会生成并发布一个新版本。')) return;
+      if (!window.confirm('确定回滚到配置版本 #' + row.version + '？该版本配置将写回并重新加载 Mihomo。')) return;
       try {
         const res = await api('/api/v1/config/rollback', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
