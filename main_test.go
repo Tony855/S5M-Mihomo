@@ -75,9 +75,38 @@ func TestEmbeddedAdminPageExportsConfigurationActions(t *testing.T) {
 		t.Fatal(err)
 	}
 	source := string(page)
+	if !strings.Contains(source, "</div>\n      <div v-if=\"page === 'system'\">") {
+		t.Fatal("system maintenance page must be a sibling of, not nested inside, the config page")
+	}
 	for _, action := range []string{"loadConfig, publishConfig", "@click=\"loadConfig\"", "@click=\"publishConfig\"", "source_cidr: '0.0.0.0/0', enabled: true"} {
 		if !strings.Contains(source, action) {
 			t.Errorf("admin page is missing configuration action binding %q", action)
+		}
+	}
+}
+
+func TestAdminSystemPageExposesOperationalActions(t *testing.T) {
+	page, err := webFS.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := string(page)
+	for _, action := range []string{
+		"index=\"system\"",
+		"@click=\"loadLogs\"",
+		"@click=\"downloadBackup\"",
+		"@click=\"restoreBackup\"",
+		"@click=\"rollbackVersion(scope.row)\"",
+		"@click=\"changePassword\"",
+		"'/api/v1/logs",
+		"'/api/v1/backup'",
+		"'/api/v1/restore'",
+		"'/api/v1/config/versions",
+		"'/api/v1/config/rollback'",
+		"'/api/v1/auth/password'",
+	} {
+		if !strings.Contains(source, action) {
+			t.Errorf("admin system page is missing action contract %q", action)
 		}
 	}
 }

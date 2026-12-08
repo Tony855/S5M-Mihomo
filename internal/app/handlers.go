@@ -1,17 +1,17 @@
 package app
 
 import (
+	"bytes"
 	"crypto/subtle"
 	"encoding/json"
 	"fmt"
 	"golang.org/x/crypto/bcrypt"
 	"gopkg.in/yaml.v3"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -28,24 +28,63 @@ func writeErr(w http.ResponseWriter, code int, msg string) {
 	writeJSON(w, code, map[string]string{"error": msg})
 }
 
-func decode(r *http.Request, v any) error { return json.NewDecoder(r.Body).Decode(v) }
+const maxJSONRequestBody = 2 << 20
+
+func decode(r *http.Request, v any) error {
+	raw, err := io.ReadAll(io.LimitReader(r.Body, maxJSONRequestBody+1))
+	if err != nil {
+		return err
+	}
+	if len(raw) > maxJSONRequestBody {
+		return fmt.Errorf("请求体超过 2 MiB 限制")
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		return err
+	}
+	if err := dec.Decode(new(any)); err != io.EOF {
+		if err == nil {
+			return fmt.Errorf("请求体包含多个 JSON 值")
+		}
+		return err
+	}
+	return nil
+}
 
 func (a *App) handleLogin(w http.ResponseWriter, r *http.Request) {
+	ip := loginIP(r)
+	if !loginAllowed(ip, time.Now()) {
+		w.Header().Set("Retry-After", "600")
+		writeErr(w, http.StatusTooManyRequests, "登录失败次数过多，请 10 分钟后重试")
+		return
+	}
 	var in struct {
 		Username string `json:"username"`
 		Password string `json:"password"`
 	}
 	if err := decode(r, &in); err != nil {
-		writeErr(w, 400, "参数错误")
+		writeErr(w, http.StatusBadRequest, "参数错误")
 		return
 	}
 	u, err := a.store.UserByUsername(in.Username)
-	if err != nil || !u.Enabled || bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(in.Password)) != nil {
-		writeErr(w, 401, "账号或密码错误")
+	if err != nil || u == nil || !u.Enabled || bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(in.Password)) != nil {
+		recordLoginFailure(ip, time.Now())
+		writeErr(w, http.StatusUnauthorized, "账号或密码错误")
 		return
 	}
-	tok, _ := a.signToken(u)
-	writeJSON(w, 200, map[string]any{"token": tok, "user": u})
+	if strings.ToLower(strings.TrimSpace(u.Role)) != "admin" {
+		recordLoginFailure(ip, time.Now())
+		writeErr(w, http.StatusUnauthorized, "账号或密码错误")
+		return
+	}
+	clearLoginFailures(ip)
+	tok, err := a.signToken(u)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "登录凭证生成失败")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"token": tok, "user": u})
 }
 
 func (a *App) handleMe(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, currentUser(r)) }
@@ -370,24 +409,12 @@ func (a *App) handleMonitorTraffic(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleGetLogs(w http.ResponseWriter, r *http.Request) {
-	cmd := exec.Command("journalctl", "-u", "s5m-next", "-n", "100", "--no-pager", "-o", "short-iso")
-	output, _ := cmd.CombinedOutput()
-	lines := strings.Split(string(output), "\n")
-	var result []string
-	for _, line := range lines {
-		if strings.TrimSpace(line) == "" {
-			continue
-		}
-		line = regexp.MustCompile(`\s+[a-zA-Z0-9.-]+\.bytevirt\.com\s+`).ReplaceAllString(line, " ")
-		line = strings.ReplaceAll(line, " systemd[1]: ", " ")
-		line = strings.ReplaceAll(line, "s5m-next.service:", "S5M:")
-		line = regexp.MustCompile(`time=\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z?\s*`).ReplaceAllString(line, "")
-		if len(line) >= 25 && line[10] == 'T' {
-			line = strings.Replace(line[:19], "T", " ", 1) + " " + strings.TrimSpace(line[25:])
-		}
-		result = append(result, line)
-	}
-	writeJSON(w, 200, map[string]string{"logs": strings.Join(result, "\n")})
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]string{
+		"source":    "s5m-process",
+		"retention": "最近 100 行；内存环形缓冲区，进程重启后清空",
+		"logs":      RecentLogs(100),
+	})
 }
 
 func (a *App) handleDownloadBackup(w http.ResponseWriter, r *http.Request) {

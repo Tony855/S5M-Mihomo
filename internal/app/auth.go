@@ -2,8 +2,12 @@ package app
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"net"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -13,11 +17,87 @@ type ctxKey string
 
 const userKey ctxKey = "user"
 
+type loginAttempt struct {
+	windowStart time.Time
+	failures    int
+	blockedTill time.Time
+}
+
+var loginAttempts = struct {
+	sync.Mutex
+	byIP map[string]loginAttempt
+}{byIP: make(map[string]loginAttempt)}
+
+func loginIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err == nil && host != "" {
+		return host
+	}
+	if r.RemoteAddr == "" {
+		return "unknown"
+	}
+	return r.RemoteAddr
+}
+
+func loginAllowed(ip string, now time.Time) bool {
+	loginAttempts.Lock()
+	defer loginAttempts.Unlock()
+	attempt, ok := loginAttempts.byIP[ip]
+	if !ok {
+		return true
+	}
+	if now.Before(attempt.blockedTill) {
+		return false
+	}
+	if now.Sub(attempt.windowStart) >= 10*time.Minute || now.Before(attempt.windowStart) {
+		delete(loginAttempts.byIP, ip)
+	}
+	return true
+}
+
+func recordLoginFailure(ip string, now time.Time) {
+	loginAttempts.Lock()
+	defer loginAttempts.Unlock()
+	attempt := loginAttempts.byIP[ip]
+	if attempt.windowStart.IsZero() || now.Sub(attempt.windowStart) >= 10*time.Minute || now.Before(attempt.windowStart) {
+		attempt = loginAttempt{windowStart: now}
+	}
+	attempt.failures++
+	if attempt.failures >= 5 {
+		attempt.blockedTill = now.Add(10 * time.Minute)
+	}
+	if _, exists := loginAttempts.byIP[ip]; !exists && len(loginAttempts.byIP) >= 4096 {
+		oldestKey := ""
+		var oldest time.Time
+		for key, value := range loginAttempts.byIP {
+			if oldestKey == "" || value.windowStart.Before(oldest) {
+				oldestKey, oldest = key, value.windowStart
+			}
+		}
+		if oldestKey != "" {
+			delete(loginAttempts.byIP, oldestKey)
+		}
+	}
+	loginAttempts.byIP[ip] = attempt
+}
+
+func clearLoginFailures(ip string) {
+	loginAttempts.Lock()
+	delete(loginAttempts.byIP, ip)
+	loginAttempts.Unlock()
+}
+
+func passwordFingerprint(hash string) string {
+	sum := sha256.Sum256([]byte(hash))
+	return hex.EncodeToString(sum[:])
+}
+
 func (a *App) signToken(u *User) (string, error) {
 	claims := jwt.MapClaims{
 		"sub":  u.ID,
 		"usr":  u.Username,
 		"role": u.Role,
+		"pwdv": passwordFingerprint(u.PasswordHash),
 		"exp":  time.Now().Add(12 * time.Hour).Unix(),
 	}
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(a.jwtKey)
@@ -55,6 +135,15 @@ func (a *App) auth(next http.HandlerFunc) http.HandlerFunc {
 		u, err := a.store.UserByUsername(username)
 		if err != nil || u == nil || !u.Enabled {
 			writeErr(w, http.StatusUnauthorized, "账号不存在或已禁用，请重新登录")
+			return
+		}
+		pwdv, _ := claims["pwdv"].(string)
+		if pwdv == "" || pwdv != passwordFingerprint(u.PasswordHash) {
+			writeErr(w, http.StatusUnauthorized, "密码已变更，请重新登录")
+			return
+		}
+		if strings.ToLower(strings.TrimSpace(u.Role)) != "admin" {
+			writeErr(w, http.StatusForbidden, "当前账号没有管理员权限")
 			return
 		}
 
