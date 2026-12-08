@@ -75,7 +75,10 @@ jobs:
         run: docker run --rm --entrypoint /bin/sh s5m-mihomo:${{ matrix.arch }}-test -c "test -x /init && test -x /app/s5m-mihomo && test -x /opt/mihomo/mihomo && test -x /etc/cont-init.d/10-init-config && test -x /etc/services.d/mihomo/run && test -x /etc/services.d/s5m/run && /opt/mihomo/mihomo -v"
       - name: Start S6 services and test readiness
         run: |
-          docker run -d --name s5m-mihomo-test -e S5M_ADMIN_PASSWORD=ci-test-password-12345 -p 18080:8081 s5m-mihomo:${{ matrix.arch }}-test
+          mkdir -p "$RUNNER_TEMP/s5m-existing-data"
+          docker run --rm --entrypoint /bin/sh -v "$RUNNER_TEMP/s5m-existing-data:/data" s5m-mihomo:${{ matrix.arch }}-test -c 'touch /data/legacy-root-owned && chmod 0644 /data/legacy-root-owned'
+          test "$(stat -c %u "$RUNNER_TEMP/s5m-existing-data/legacy-root-owned")" = "0"
+          docker run -d --name s5m-mihomo-test -e S5M_ADMIN_PASSWORD=ci-test-password-12345 -v "$RUNNER_TEMP/s5m-existing-data:/data" -p 18080:8081 s5m-mihomo:${{ matrix.arch }}-test
           healthy=0
           for i in $(seq 1 45); do if docker exec s5m-mihomo-test wget -q -O - http://127.0.0.1:8081/api/v1/health; then healthy=1; break; fi; sleep 2; done
           test "$healthy" = 1
@@ -83,15 +86,17 @@ jobs:
       - name: Verify services and persistent data run as non-root
         run: |
           for service in mihomo s5m-mihomo; do
-            pid="$(docker exec s5m-mihomo-test sh -c "pidof '$service' 2>/dev/null | awk '{print \\$1}'")"
+            pid="$(docker exec s5m-mihomo-test sh -c "pidof '$service' 2>/dev/null | awk '{print \$1}'")"
             test -n "$pid"
-            uid="$(docker exec s5m-mihomo-test awk '/^Uid:/ {print \\$2}' "/proc/$pid/status")"
+            uid="$(docker exec s5m-mihomo-test awk '/^Uid:/ {print $2}' "/proc/$pid/status")"
             test "$uid" = "10001"
           done
           test "$(docker exec s5m-mihomo-test stat -c %u /data)" = "10001"
           test "$(docker exec s5m-mihomo-test stat -c %a /data)" = "700"
           test "$(docker exec s5m-mihomo-test stat -c %u /data/s5m.db)" = "10001"
           test "$(docker exec s5m-mihomo-test stat -c %a /data/s5m.db)" = "600"
+          test "$(docker exec s5m-mihomo-test stat -c %u /data/legacy-root-owned)" = "10001"
+          test "$(docker exec s5m-mihomo-test stat -c %a /data/legacy-root-owned)" = "600"
           docker exec s5m-mihomo-test getcap /opt/mihomo/mihomo | grep -q 'cap_net_admin=ep'
       - name: Verify DNS fails closed without enabled proxy nodes
         run: |
