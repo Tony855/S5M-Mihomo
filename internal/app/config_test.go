@@ -30,3 +30,18 @@ func TestLoadEnvDerivesPrivatePathsFromDataRoot(t *testing.T) {
 		t.Fatalf("Mihomo reload path must default to generated config path: %q != %q", cfg.MihomoConfigPath, cfg.ConfigPath)
 	}
 }
+
+func TestLoadEnvUsesMihomoConfigOverrideAsGeneratedConfigDefault(t *testing.T) {
+	dataDir := filepath.Join(t.TempDir(), "s5m-data")
+	customConfig := filepath.Join(dataDir, "custom.yaml")
+	t.Setenv("S5M_DATA_DIR", dataDir)
+	t.Setenv("S5M_DB", "")
+	t.Setenv("S5M_CONFIG", "")
+	t.Setenv("S5M_BACKUP", "")
+	t.Setenv("MIHOMO_CONFIG_PATH", customConfig)
+
+	cfg := LoadEnv()
+	if cfg.ConfigPath != customConfig || cfg.MihomoConfigPath != customConfig {
+		t.Fatalf("Mihomo config override must be the generated config path: %#v", cfg)
+	}
+}
