@@ -171,3 +171,75 @@ func TestApplyTunSettingEnablesOnlyOnExplicitOptIn(t *testing.T) {
 		t.Fatal("explicit TUN opt-in must not leave TUN disabled")
 	}
 }
+
+func TestBuildConfigPinsDoHToFailClosedProxyGroup(t *testing.T) {
+	config, err := buildConfigFromProxies(nil, "test-secret")
+	if err != nil {
+		t.Fatalf("build config without proxies: %v", err)
+	}
+	for _, upstream := range []string{
+		"https://dns.alidns.com/dns-query#S5M_DNS_EGRESS",
+		"https://doh.pub/dns-query#S5M_DNS_EGRESS",
+		"https://dns.cloudflare.com/dns-query#S5M_DNS_EGRESS",
+		"https://dns.google/dns-query#S5M_DNS_EGRESS",
+	} {
+		if !strings.Contains(config, upstream) {
+			t.Fatalf("DoH upstream is not pinned to the DNS egress group: %s", upstream)
+		}
+	}
+	groupStart := strings.Index(config, "proxy-groups:")
+	if groupStart < 0 {
+		t.Fatalf("DNS egress proxy group is missing:\n%s", config)
+	}
+	groupEnd := strings.Index(config[groupStart:], "\nrules:")
+	if groupEnd < 0 {
+		t.Fatalf("rules block is missing after DNS egress group:\n%s", config)
+	}
+	group := config[groupStart : groupStart+groupEnd]
+	if !strings.Contains(group, "name: S5M_DNS_EGRESS") ||
+		!strings.Contains(group, "type: select") ||
+		!strings.Contains(group, "REJECT") ||
+		strings.Contains(group, "DIRECT") {
+		t.Fatalf("empty proxy inventory must generate a reject-only DNS egress group:\n%s", group)
+	}
+	if strings.Contains(config, "https://dns.alidns.com/dns-query\n") ||
+		strings.Contains(config, "https://dns.cloudflare.com/dns-query\n") {
+		t.Fatal("DoH upstream must not be generated without an explicit proxy-group binding")
+	}
+}
+
+func TestBuildConfigDNSGroupIncludesOnlyEnabledProxyNodes(t *testing.T) {
+	proxies := []Proxy{
+		{Name: "enabled-node", Mode: "proxy", Type: "socks5", Server: "192.0.2.10", Port: 1080, Enabled: true},
+		{Name: "disabled-node", Mode: "proxy", Type: "socks5", Server: "192.0.2.11", Port: 1080, Enabled: false},
+	}
+	config, err := buildConfigFromProxies(proxies, "test-secret")
+	if err != nil {
+		t.Fatalf("build config: %v", err)
+	}
+	groupStart := strings.Index(config, "proxy-groups:")
+	if groupStart < 0 {
+		t.Fatalf("proxy group block not found:\n%s", config)
+	}
+	groupEnd := strings.Index(config[groupStart:], "\nrules:")
+	if groupEnd < 0 {
+		t.Fatalf("rules block not found after proxy group:\n%s", config)
+	}
+	group := config[groupStart : groupStart+groupEnd]
+	if !strings.Contains(group, "- enabled-node") || !strings.Contains(group, "- REJECT") {
+		t.Fatalf("DNS group must include enabled node and REJECT:\n%s", group)
+	}
+	if strings.Contains(group, "disabled-node") {
+		t.Fatalf("disabled proxy must not be a DNS egress member:\n%s", group)
+	}
+}
+
+func TestBuildConfigRejectsReservedDNSEgressGroupName(t *testing.T) {
+	proxies := []Proxy{{
+		Name: dnsProxyGroupName, Mode: "proxy", Type: "socks5",
+		Server: "192.0.2.10", Port: 1080, Enabled: true,
+	}}
+	if _, err := buildConfigFromProxies(proxies, "test-secret"); err == nil {
+		t.Fatal("proxy names colliding with the reserved DNS egress group must be rejected")
+	}
+}
