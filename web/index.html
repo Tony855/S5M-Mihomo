@@ -499,12 +499,12 @@ createApp({
           const parts = hostPort.split(':'); host = parts[0]; port = parseInt(parts[1], 10) || 1080;
         }
         const extra = {}; if (username) extra.username = username; if (password) extra.password = password;
-        return { name: `${protocol}-${host}:${port}`, type: protocol, server: host, port: port, extra: Object.keys(extra).length > 0 ? extra : undefined };
+        return { name: `${protocol}-${host}:${port}`, type: protocol, server: host, port: port, source_cidr: '0.0.0.0/0', enabled: true, extra: Object.keys(extra).length > 0 ? extra : undefined };
       }
       const parts = line.split(/[\s,]+/);
-      if (parts.length >= 4) return { name: parts[0], type: parts[1], server: parts[2], port: parseInt(parts[3], 10) || 1080 };
+      if (parts.length >= 4) return { name: parts[0], type: parts[1], server: parts[2], port: parseInt(parts[3], 10) || 1080, source_cidr: '0.0.0.0/0', enabled: true };
       if (line.includes(':') && !line.includes(' ')) {
-        const parts = line.split(':'); if (parts.length === 2) return { name: 'socks5-' + line, type: 'socks5', server: parts[0], port: parseInt(parts[1], 10) };
+        const parts = line.split(':'); if (parts.length === 2) return { name: 'socks5-' + line, type: 'socks5', server: parts[0], port: parseInt(parts[1], 10), source_cidr: '0.0.0.0/0', enabled: true };
       }
       return null;
     };
