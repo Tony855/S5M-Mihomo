@@ -172,7 +172,6 @@ func TestApplyTunSettingEnablesOnlyOnExplicitOptIn(t *testing.T) {
 	}
 }
 
-
 func TestBuildConfigPinsDoHToFailClosedProxyGroup(t *testing.T) {
 	config, err := buildConfigFromProxies(nil, "test-secret")
 	if err != nil {
