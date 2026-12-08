@@ -53,7 +53,7 @@ func decode(r *http.Request, v any) error {
 }
 
 func (a *App) handleLogin(w http.ResponseWriter, r *http.Request) {
-	ip := loginIP(r)
+	ip := loginIP(r, a.trustedProxies)
 	if !loginAllowed(ip, time.Now()) {
 		w.Header().Set("Retry-After", "600")
 		writeErr(w, http.StatusTooManyRequests, "登录失败次数过多，请 10 分钟后重试")
