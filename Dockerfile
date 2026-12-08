@@ -36,12 +36,12 @@ RUN apk add --no-cache ca-certificates curl xz tar
 RUN set -eux; mkdir -p /rootfs /tmp/s6; base="https://github.com/just-containers/s6-overlay/releases/download/v${S6_OVERLAY_VERSION}"; curl --fail --show-error --silent --location --retry 3 "${base}/s6-overlay-noarch.tar.xz" -o /tmp/s6/noarch.tar.xz; echo "${S6_OVERLAY_NOARCH_SHA256}  /tmp/s6/noarch.tar.xz" | sha256sum -c -; case "${TARGETARCH}" in amd64) arch=x86_64; expected="${S6_OVERLAY_X86_64_SHA256}" ;; arm64) arch=aarch64; expected="${S6_OVERLAY_AARCH64_SHA256}" ;; *) echo "Unsupported S6 architecture: ${TARGETARCH}" >&2; exit 1 ;; esac; curl --fail --show-error --silent --location --retry 3 "${base}/s6-overlay-${arch}.tar.xz" -o /tmp/s6/arch.tar.xz; echo "${expected}  /tmp/s6/arch.tar.xz" | sha256sum -c -; tar -xJf /tmp/s6/noarch.tar.xz -C /rootfs; tar -xJf /tmp/s6/arch.tar.xz -C /rootfs
 
 FROM alpine:${ALPINE_VERSION}@sha256:3f4d6b32e26703c6082839234f43769d5046b3ac7c910033911d1e71d8cd630a AS runtime
-RUN apk add --no-cache ca-certificates tzdata && mkdir -p /data /opt/mihomo
+RUN apk add --no-cache ca-certificates tzdata setpriv && addgroup -S -g 10001 s5m && adduser -S -D -H -u 10001 -G s5m s5m && mkdir -p /data /opt/mihomo
 COPY --from=s6-fetch /rootfs/ /
 WORKDIR /app
 COPY --from=go-builder /out/s5m-mihomo /app/s5m-mihomo
 COPY --from=mihomo-fetch /mihomo /opt/mihomo/mihomo
 COPY rootfs/ /
-ENV S5M_ADDR=:80 S5M_DATA_DIR=/data S5M_DB=/data/s5m.db S5M_CONFIG=/data/config.yaml S5M_BACKUP=/data/backups MIHOMO_API=http://127.0.0.1:9090 MIHOMO_CONFIG_PATH=/data/config.yaml S6_BEHAVIOUR_IF_STAGE2_FAILS=2
-EXPOSE 80 7890 5353/tcp 5353/udp
+ENV S5M_ADDR=:8081 S5M_DATA_DIR=/data MIHOMO_API=http://127.0.0.1:9090 S6_BEHAVIOUR_IF_STAGE2_FAILS=2
+EXPOSE 8081 7890 5353/tcp 5353/udp
 ENTRYPOINT ["/init"]

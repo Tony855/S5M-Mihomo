@@ -1,3 +1,125 @@
 #!/command/with-contenv sh
 set -eu
-exec /app/s5m-mihomo init-config
+umask 077
+
+data_dir="${S5M_DATA_DIR:-/data}"
+while [ "$data_dir" != "/" ] && [ "${data_dir%/}" != "$data_dir" ]; do
+  data_dir="${data_dir%/}"
+done
+case "$data_dir" in
+  /*) ;;
+  *) echo "S5M_DATA_DIR must be an absolute path" >&2; exit 1 ;;
+esac
+mkdir -p "$data_dir"
+if [ -L "$data_dir" ]; then
+  echo "S5M_DATA_DIR must not be a symlink" >&2
+  exit 1
+fi
+data_root="$(readlink -f "$data_dir")"
+if [ "$data_dir" != "$data_root" ]; then
+  echo "S5M_DATA_DIR must be a canonical path without symlink components: $data_dir" >&2
+  exit 1
+fi
+case "$data_root" in
+  /data|/data/*) ;;
+  *)
+    echo "S5M_DATA_DIR must be /data or a dedicated subdirectory under /data: $data_root" >&2
+    exit 1
+    ;;
+esac
+
+db_path="${S5M_DB:-$data_root/s5m.db}"
+config_path="${S5M_CONFIG:-${MIHOMO_CONFIG_PATH:-$data_root/config.yaml}}"
+backup_dir="${S5M_BACKUP:-$data_root/backups}"
+while [ "$backup_dir" != "/" ] && [ "${backup_dir%/}" != "$backup_dir" ]; do
+  backup_dir="${backup_dir%/}"
+done
+
+canonical_file_path() {
+  path="$1"
+  case "$path" in
+    /*) ;;
+    *) echo "S5M DB/config paths must be absolute: $path" >&2; exit 1 ;;
+  esac
+  case "$path" in
+    *"/../"*|*/..)
+      echo "S5M DB/config paths must not contain parent traversal: $path" >&2
+      exit 1
+      ;;
+  esac
+  if [ -L "$path" ]; then
+    echo "S5M DB/config paths must not be symlinks: $path" >&2
+    exit 1
+  fi
+  parent="$(dirname "$path")"
+  mkdir -p "$parent"
+  resolved_parent="$(readlink -f "$parent")"
+  case "$resolved_parent/" in
+    "$data_root/"*) ;;
+    *) echo "Configured path escapes S5M_DATA_DIR: $path" >&2; exit 1 ;;
+  esac
+  canonical="$resolved_parent/$(basename "$path")"
+  if [ "$canonical" != "$path" ]; then
+    echo "Configured path must be canonical: $path (expected $canonical)" >&2
+    exit 1
+  fi
+}
+
+canonical_file_path "$db_path"
+canonical_file_path "$config_path"
+case "$backup_dir" in
+  /*) ;;
+  *) echo "S5M_BACKUP must be an absolute path" >&2; exit 1 ;;
+esac
+case "$backup_dir" in
+  *"/../"*|*/..)
+    echo "S5M_BACKUP must not contain parent traversal: $backup_dir" >&2
+    exit 1
+    ;;
+esac
+mkdir -p "$backup_dir"
+if [ -L "$backup_dir" ]; then
+  echo "S5M_BACKUP must not be a symlink" >&2
+  exit 1
+fi
+resolved_backup="$(readlink -f "$backup_dir")"
+case "$resolved_backup/" in
+  "$data_root/"*) ;;
+  *) echo "S5M_BACKUP escapes S5M_DATA_DIR: $backup_dir" >&2; exit 1 ;;
+esac
+if [ "$resolved_backup" != "$backup_dir" ]; then
+  echo "S5M_BACKUP must be a canonical path: $backup_dir" >&2
+  exit 1
+fi
+if [ -n "${MIHOMO_CONFIG_PATH:-}" ] && [ "$MIHOMO_CONFIG_PATH" != "$config_path" ]; then
+  echo "MIHOMO_CONFIG_PATH must match S5M_CONFIG (or be unset)" >&2
+  exit 1
+fi
+
+/app/s5m-mihomo init-config
+
+if [ -n "$(find "$data_root" -type l -print -quit)" ]; then
+  echo "Symlinks inside S5M_DATA_DIR are not supported by the non-root runtime" >&2
+  exit 1
+fi
+
+marker="$data_root/.s5m-owner-migrated-v1"
+needs_migration=0
+if [ ! -f "$marker" ] || [ "$(stat -c %u "$marker")" != "10001" ]; then
+  needs_migration=1
+elif [ -n "$(find "$data_root" -xdev ! -uid 10001 -print -quit)" ]; then
+  needs_migration=1
+elif [ -n "$(find "$data_root" -xdev -type d ! -perm 0700 -print -quit)" ]; then
+  needs_migration=1
+elif [ -n "$(find "$data_root" -xdev -type f ! -perm 0600 -print -quit)" ]; then
+  needs_migration=1
+fi
+
+if [ "$needs_migration" = "1" ]; then
+  find "$data_root" -xdev -exec chown -h 10001:10001 {} +
+  find "$data_root" -xdev -type d -exec chmod 0700 {} +
+  find "$data_root" -xdev -type f -exec chmod 0600 {} +
+  : > "$marker"
+  chown 10001:10001 "$marker"
+  chmod 0600 "$marker"
+fi

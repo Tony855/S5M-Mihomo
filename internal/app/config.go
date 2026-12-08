@@ -38,19 +38,20 @@ func randomHex(n int) (string, error) {
 }
 
 func LoadEnv() Config {
-	// All S5M data paths share one directory by default. Individual legacy
-	// environment variables remain supported as explicit overrides.
 	dataDir := filepath.Clean(env("S5M_DATA_DIR", "/data"))
+	dbPath := env("S5M_DB", filepath.Join(dataDir, "s5m.db"))
+	configPath := env("S5M_CONFIG", env("MIHOMO_CONFIG_PATH", filepath.Join(dataDir, "config.yaml")))
+	backupDir := env("S5M_BACKUP", filepath.Join(dataDir, "backups"))
 	return Config{
-		Addr:             env("S5M_ADDR", ":80"),
-		DBPath:           env("S5M_DB", filepath.Join(dataDir, "s5m.db")),
-		ConfigPath:       env("S5M_CONFIG", filepath.Join(dataDir, "config.yaml")),
-		BackupDir:        env("S5M_BACKUP", filepath.Join(dataDir, "backups")),
+		Addr:             env("S5M_ADDR", ":8081"),
+		DBPath:           dbPath,
+		ConfigPath:       configPath,
+		BackupDir:        backupDir,
 		JWTSecret:        env("S5M_JWT_SECRET", ""),
 		AdminUser:        env("S5M_ADMIN_USER", "admin"),
 		AdminPass:        env("S5M_ADMIN_PASSWORD", ""),
 		MihomoAPI:        env("MIHOMO_API", "http://127.0.0.1:9090"),
 		MihomoSecret:     env("MIHOMO_SECRET", ""),
-		MihomoConfigPath: env("MIHOMO_CONFIG_PATH", filepath.Join(dataDir, "config.yaml")),
+		MihomoConfigPath: env("MIHOMO_CONFIG_PATH", configPath),
 	}
 }

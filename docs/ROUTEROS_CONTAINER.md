@@ -6,7 +6,7 @@ This image runs as one RouterOS container connected through VETH. RouterOS suppo
 - Keep Mihomo `tun.enable: false`. The image does not assume RouterOS passes `/dev/net/tun`, `CAP_NET_ADMIN`, or host route control.
 - RouterOS owns VETH, routes, firewall, NAT and policy routing. Mihomo listens on mixed proxy port `7890` and DNS `5353`.
 - Go and Mihomo are S6-supervised in the same image; no Agent container is required.
-- Persist `/data` on external storage. MikroTik recommends fast external storage for container layers and volumes.
+- Persist `/data` on external storage that preserves POSIX UID/GID ownership and mode bits. First start migrates data ownership to UID/GID 10001 and restricts directories/files to 0700/0600; verify the RouterOS storage filesystem supports `chown`/`chmod` before upgrading. MikroTik recommends fast external storage for container layers and volumes.
 - Install the RouterOS `container` package and enable container mode. Enabling container mode requires physical confirmation on the router.
 
 ## Example RouterOS configuration
@@ -21,7 +21,7 @@ Replace interface, address and password values for your LAN.
 
 /container/envs/add list=ENV_S5M key=S5M_ADMIN_USER value="admin"
 /container/envs/add list=ENV_S5M key=S5M_ADMIN_PASSWORD value="REPLACE_WITH_UNIQUE_16+_CHAR_PASSWORD"
-/container/envs/add list=ENV_S5M key=S5M_ADDR value=":80"
+/container/envs/add list=ENV_S5M key=S5M_ADDR value=":8081"
 /container/envs/add list=ENV_S5M key=S5M_DATA_DIR value="/data"
 /container/envs/add list=ENV_S5M key=MIHOMO_API value="http://127.0.0.1:9090"
 
@@ -30,7 +30,7 @@ Replace interface, address and password values for your LAN.
 /container/add remote-image=tony855/s5m-mihomo:latest interface=veth-s5m root-dir=disk1/s5m-mihomo/root mountlists=MOUNT_S5M envlist=ENV_S5M name=s5m-mihomo start-on-boot=yes logging=yes
 /container/start [find where name="s5m-mihomo"]
 
-/ip/firewall/nat/add chain=dstnat action=dst-nat dst-address=ROUTER_LAN_IP protocol=tcp dst-port=8080 to-addresses=172.31.255.2 to-ports=80
+/ip/firewall/nat/add chain=dstnat action=dst-nat dst-address=ROUTER_LAN_IP protocol=tcp dst-port=8080 to-addresses=172.31.255.2 to-ports=8081
 /ip/firewall/nat/add chain=dstnat action=dst-nat dst-address=ROUTER_LAN_IP protocol=tcp dst-port=7890 to-addresses=172.31.255.2 to-ports=7890
 ```
 
@@ -38,7 +38,7 @@ Open `http://ROUTER_LAN_IP:8080`. Configure clients or RouterOS policy routing t
 
 ## DNS interception and leak guardrails
 
-The container DNS listener is `172.31.255.2:5353` in the example above. It does not listen on port 53. RouterOS must either hand this address to LAN clients through DHCP or redirect clients' conventional DNS traffic to it. The following example assumes the RouterOS interface list `LAN` exists and the container VETH address is `172.31.255.2`; replace both for your installation.
+The unprivileged Go management listener uses container port 8081 (host/LAN example port 8080). The container DNS listener is `172.31.255.2:5353` in the example above. It does not listen on port 53. RouterOS must either hand this address to LAN clients through DHCP or redirect clients' conventional DNS traffic to it. The following example assumes the RouterOS interface list `LAN` exists and the container VETH address is `172.31.255.2`; replace both for your installation.
 
 Redirect both UDP and TCP DNS requests from LAN clients to the container. Place these rules before any broader destination-NAT rules that could accept, return, or otherwise divert the same traffic:
 

@@ -1,6 +1,8 @@
 services:
   s5m-mihomo:
-    # TUN is opt-in. Do not add these privileges to the default profile.
+    # TUN is opt-in. The setpriv launcher retains only NET_ADMIN for Mihomo.
+    environment:
+      S5M_TUN_CAPABILITY: "enabled"
     cap_add:
       - NET_ADMIN
     devices:
