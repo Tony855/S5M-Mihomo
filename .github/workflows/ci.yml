@@ -89,6 +89,69 @@ jobs:
           answer="$(docker exec s5m-mihomo-test dig @127.0.0.1 -p 5353 example.com TXT +time=4 +tries=1 +noall +comments +answer || true)"
           printf '%s\\n' "$answer"
           ! echo "$answer" | grep -q 'status: NOERROR'
+      - name: Verify DoH traffic traverses the configured proxy adapter
+        run: |
+          docker exec s5m-mihomo-test apk add --no-cache python3
+          cat > /tmp/s5m-connect-proxy.py <<'PY'
+          import select
+          import socket
+          import socketserver
+
+          class Handler(socketserver.StreamRequestHandler):
+              def handle(self):
+                  request = self.rfile.readline().decode("ascii", "replace").strip()
+                  parts = request.split()
+                  while self.rfile.readline() not in (b"\\r\\n", b"\\n", b""):
+                      pass
+                  with open("/data/dns-proxy.log", "a", encoding="utf-8") as log:
+                      log.write(request + "\\n")
+                  if len(parts) < 2 or parts[0] != "CONNECT":
+                      self.wfile.write(b"HTTP/1.1 405 Method Not Allowed\\r\\n\\r\\n")
+                      return
+                  host, port = parts[1].rsplit(":", 1)
+                  try:
+                      upstream = socket.create_connection((host, int(port)), timeout=10)
+                  except OSError:
+                      self.wfile.write(b"HTTP/1.1 502 Bad Gateway\\r\\n\\r\\n")
+                      return
+                  self.wfile.write(b"HTTP/1.1 200 Connection Established\\r\\n\\r\\n")
+                  self.connection.setblocking(False)
+                  upstream.setblocking(False)
+                  try:
+                      while True:
+                          ready, _, _ = select.select([self.connection, upstream], [], [], 30)
+                          if not ready:
+                              return
+                          for source in ready:
+                              data = source.recv(65536)
+                              if not data:
+                                  return
+                              (upstream if source is self.connection else self.connection).sendall(data)
+                  finally:
+                      upstream.close()
+
+          class Server(socketserver.ThreadingTCPServer):
+              allow_reuse_address = True
+              daemon_threads = True
+
+          Server(("127.0.0.1", 18081), Handler).serve_forever()
+          PY
+          docker cp /tmp/s5m-connect-proxy.py s5m-mihomo-test:/tmp/s5m-connect-proxy.py
+          docker exec -d s5m-mihomo-test python3 /tmp/s5m-connect-proxy.py
+          login="$(curl -fsS -H 'Content-Type: application/json' -d '{"username":"admin","password":"ci-test-password-12345"}' http://127.0.0.1:18080/api/v1/auth/login)"
+          token="$(printf '%s' "$login" | jq -r .token)"
+          test -n "$token" && test "$token" != null
+          curl -fsS -X POST http://127.0.0.1:18080/api/v1/proxies \
+            -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+            -d '{"name":"ci-dns-proxy","mode":"proxy","type":"http","server":"127.0.0.1","port":18081,"enabled":true}' >/dev/null
+          published="$(curl -fsS -X POST http://127.0.0.1:18080/api/v1/config/publish -H "Authorization: Bearer $token")"
+          printf '%s\\n' "$published"
+          echo "$published" | jq -e '.ok == true'
+          answer="$(docker exec s5m-mihomo-test dig @127.0.0.1 -p 5353 example.com TXT +time=8 +tries=1 +noall +comments +answer)"
+          printf '%s\\n' "$answer"
+          echo "$answer" | grep -q 'status: NOERROR'
+          docker exec s5m-mihomo-test grep -Eq '^CONNECT (dns\\.alidns\\.com|doh\\.pub|dns\\.cloudflare\\.com|dns\\.google):443' /data/dns-proxy.log
+
       - name: Verify S6 restarts crashed long-running services
         run: |
           for service in mihomo s5m-mihomo; do
