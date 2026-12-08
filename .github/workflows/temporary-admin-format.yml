@@ -1,8 +1,9 @@
 name: Temporary admin PR gofmt
 on:
-  push:
+  pull_request:
     branches:
-      - fix/admin-backend-contract-20261208
+      - main
+    types: [opened, synchronize, reopened]
 permissions:
   contents: write
 jobs:
@@ -11,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.ref_name }}
+          ref: ${{ github.event.pull_request.head.ref }}
           token: ${{ secrets.GITHUB_TOKEN }}
       - uses: actions/setup-go@v5
         with:
@@ -24,5 +25,5 @@ jobs:
           if ! git diff --quiet; then
             git add internal/app/handlers.go internal/app/handlers_test.go main_test.go
             git commit -m "style: gofmt admin backend changes"
-            git push origin "HEAD:${GITHUB_REF_NAME}"
+            git push origin "HEAD:${{ github.event.pull_request.head.ref }}"
           fi
