@@ -139,6 +139,33 @@ jobs:
           app_pid="$(docker exec s5m-mihomo-test pidof s5m-mihomo)"
           app_cap_eff="$(docker exec s5m-mihomo-test awk '/^CapEff:/ {print $2}' "/proc/$app_pid/status")"
           test "$((0x$app_cap_eff))" -eq 0
+      - name: Recover an interrupted ownership and mode migration on restart
+        run: |
+          # Simulate a container stop halfway through a recursive migration:
+          # deliberately restore root ownership and permissive modes on a
+          # subset of the persistent tree, then restart the same container.
+          docker exec s5m-mihomo-test sh -c 'mkdir -p /data/interrupted-migration/nested && printf recovery > /data/interrupted-migration/nested/probe && chown -R 0:0 /data/interrupted-migration && chmod 0755 /data/interrupted-migration /data/interrupted-migration/nested && chmod 0644 /data/interrupted-migration/nested/probe'
+          docker restart s5m-mihomo-test
+          healthy=0
+          for i in $(seq 1 45); do
+            if docker exec s5m-mihomo-test wget -q -O - http://127.0.0.1:8081/api/v1/health; then healthy=1; break; fi
+            sleep 2
+          done
+          test "$healthy" = 1
+          test "$(docker exec s5m-mihomo-test stat -c %u /data/interrupted-migration)" = "10001"
+          test "$(docker exec s5m-mihomo-test stat -c %a /data/interrupted-migration)" = "700"
+          test "$(docker exec s5m-mihomo-test stat -c %u /data/interrupted-migration/nested)" = "10001"
+          test "$(docker exec s5m-mihomo-test stat -c %a /data/interrupted-migration/nested)" = "700"
+          test "$(docker exec s5m-mihomo-test stat -c %u /data/interrupted-migration/nested/probe)" = "10001"
+          test "$(docker exec s5m-mihomo-test stat -c %a /data/interrupted-migration/nested/probe)" = "600"
+          test "$(docker exec s5m-mihomo-test cat /data/interrupted-migration/nested/probe)" = "recovery"
+          test "$(docker exec s5m-mihomo-test stat -c %u /data/.s5m-owner-migrated-v1)" = "10001"
+          for service in mihomo s5m-mihomo; do
+            pid="$(docker exec s5m-mihomo-test pidof "$service" 2>/dev/null | cut -d ' ' -f1)"
+            test -n "$pid"
+            uid="$(docker exec s5m-mihomo-test awk '/^Uid:/ {print $2}' "/proc/$pid/status")"
+            test "$uid" = "10001"
+          done
       - name: Verify opt-in TUN capability is retained by non-root Mihomo
         run: |
           docker run -d --name s5m-mihomo-tun-cap-test --cap-add NET_ADMIN -e S5M_TUN_CAPABILITY=enabled -e S5M_ADMIN_PASSWORD=ci-test-password-12345 s5m-mihomo:${{ matrix.arch }}-test
