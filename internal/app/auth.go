@@ -66,11 +66,16 @@ func recordLoginFailure(ip string, now time.Time) {
 	if attempt.failures >= 5 {
 		attempt.blockedTill = now.Add(10 * time.Minute)
 	}
-	if len(loginAttempts.byIP) >= 4096 {
+	if _, exists := loginAttempts.byIP[ip]; !exists && len(loginAttempts.byIP) >= 4096 {
+		oldestKey := ""
+		var oldest time.Time
 		for key, value := range loginAttempts.byIP {
-			if now.Sub(value.windowStart) >= 10*time.Minute && !now.Before(value.blockedTill) {
-				delete(loginAttempts.byIP, key)
+			if oldestKey == "" || value.windowStart.Before(oldest) {
+				oldestKey, oldest = key, value.windowStart
 			}
+		}
+		if oldestKey != "" {
+			delete(loginAttempts.byIP, oldestKey)
 		}
 	}
 	loginAttempts.byIP[ip] = attempt
