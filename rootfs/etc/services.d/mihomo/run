@@ -1,5 +1,6 @@
 #!/command/with-contenv sh
 set -eu
+umask 077
 data_dir="${S5M_DATA_DIR:-/data}"
 config_path="${MIHOMO_CONFIG_PATH:-${S5M_CONFIG:-$data_dir/config.yaml}}"
 if [ "${S5M_TUN_CAPABILITY:-}" = "enabled" ]; then
