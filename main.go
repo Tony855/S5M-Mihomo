@@ -69,6 +69,10 @@ func main() {
 	slog.SetDefault(logger)
 
 	cfg := app.LoadEnv()
+	if err := app.ValidateTrustedProxyCIDRs(cfg.TrustedProxyCIDRs); err != nil {
+		logger.Error("invalid trusted proxy configuration", "err", err)
+		os.Exit(1)
+	}
 	command := "serve"
 	if len(os.Args) > 1 {
 		command = os.Args[1]

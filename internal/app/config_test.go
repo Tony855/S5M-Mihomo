@@ -45,3 +45,11 @@ func TestLoadEnvUsesMihomoConfigOverrideAsGeneratedConfigDefault(t *testing.T) {
 		t.Fatalf("Mihomo config override must be the generated config path: %#v", cfg)
 	}
 }
+
+func TestLoadEnvReadsTrustedProxyCIDRs(t *testing.T) {
+	t.Setenv("S5M_TRUSTED_PROXIES", "127.0.0.1/32,10.20.0.0/16")
+	cfg := LoadEnv()
+	if cfg.TrustedProxyCIDRs != "127.0.0.1/32,10.20.0.0/16" {
+		t.Fatalf("unexpected trusted proxy CIDRs %q", cfg.TrustedProxyCIDRs)
+	}
+}
