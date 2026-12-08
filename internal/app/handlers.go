@@ -645,8 +645,8 @@ func (a *App) handleSaveConfig(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		ConfigYaml string `json:"config_yaml"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-		writeErr(w, 400, "参数错误")
+	if err := decode(r, &in); err != nil {
+		writeErr(w, http.StatusBadRequest, "参数错误")
 		return
 	}
 	err := a.store.UpdateSettings(map[string]string{"config_yaml": in.ConfigYaml})
