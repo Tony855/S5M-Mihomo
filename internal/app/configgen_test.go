@@ -128,7 +128,10 @@ func TestApplyTunSettingDefaultsToDisabled(t *testing.T) {
 		t.Fatal("default config must not retain enabled TUN")
 	}
 	if !strings.Contains(got, "ipv6: false") {
-		t.Fatal("IPv6 must remain explicitly disabled by default")
+		t.Fatal("global IPv6 must remain explicitly disabled by default")
+	}
+	if !strings.Contains(got, "dns:\n    enable: true\n    ipv6: false") {
+		t.Fatal("DNS AAAA resolution must remain explicitly disabled by default")
 	}
 }
 
