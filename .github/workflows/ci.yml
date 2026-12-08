@@ -72,7 +72,7 @@ jobs:
           load: true
           tags: s5m-mihomo:${{ matrix.arch }}-test
       - name: Check bundled processes
-        run: docker run --rm --entrypoint /bin/sh s5m-mihomo:${{ matrix.arch }}-test -c "test -x /init && test -x /app/s5m-mihomo && test -x /opt/mihomo/mihomo && test -x /etc/cont-init.d/10-init-config && test -x /etc/services.d/mihomo/run && test -x /etc/services.d/s5m/run && /opt/mihomo/mihomo -v"
+        run: docker run --rm --entrypoint /bin/sh s5m-mihomo:${{ matrix.arch }}-test -c "test -x /init && test -x /app/s5m-mihomo && test -x /opt/mihomo/mihomo && test -x /etc/cont-init.d/10-init-config && test -x /etc/services.d/mihomo/run && test -x /etc/services.d/s5m/run && command -v setpriv && /opt/mihomo/mihomo -v"
       - name: Reject persistent paths outside the data root
         run: |
           if docker run --rm -e S5M_ADMIN_PASSWORD=ci-test-password-12345 -e S5M_DB=/tmp/escape.db s5m-mihomo:${{ matrix.arch }}-test; then
@@ -103,7 +103,25 @@ jobs:
           test "$(docker exec s5m-mihomo-test stat -c %a /data/s5m.db)" = "600"
           test "$(docker exec s5m-mihomo-test stat -c %u /data/legacy-root-owned)" = "10001"
           test "$(docker exec s5m-mihomo-test stat -c %a /data/legacy-root-owned)" = "600"
-          docker exec s5m-mihomo-test getcap /opt/mihomo/mihomo | grep -q 'cap_net_admin=ep'
+          cap_eff="$(docker exec s5m-mihomo-test awk '/^CapEff:/ {print $2}' "/proc/$pid/status")"
+            test "$((0x$cap_eff & 0x1000))" -eq 0
+      - name: Verify opt-in TUN capability is retained by non-root Mihomo
+        run: |
+          docker run -d --name s5m-mihomo-tun-cap-test --cap-add NET_ADMIN -e S5M_TUN_CAPABILITY=enabled -e S5M_ADMIN_PASSWORD=ci-test-password-12345 s5m-mihomo:${{ matrix.arch }}-test
+          healthy=0
+          for i in $(seq 1 45); do
+            if docker exec s5m-mihomo-tun-cap-test wget -q -O - http://127.0.0.1:8081/api/v1/health; then healthy=1; break; fi
+            sleep 2
+          done
+          test "$healthy" = 1
+          pid="$(docker exec s5m-mihomo-tun-cap-test sh -c "pidof mihomo | awk '{print \\$1}'")"
+          test -n "$pid"
+          uid="$(docker exec s5m-mihomo-tun-cap-test awk '/^Uid:/ {print $2}' "/proc/$pid/status")"
+          test "$uid" = "10001"
+          cap_eff="$(docker exec s5m-mihomo-tun-cap-test awk '/^CapEff:/ {print $2}' "/proc/$pid/status")"
+          test "$((0x$cap_eff & 0x1000))" -ne 0
+          docker stop --time 20 s5m-mihomo-tun-cap-test
+          docker rm s5m-mihomo-tun-cap-test
       - name: Verify DNS fails closed without enabled proxy nodes
         run: |
           docker exec s5m-mihomo-test apk add --no-cache bind-tools
