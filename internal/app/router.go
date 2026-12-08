@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 	"log/slog"
 	"net/http"
 	"golang.org/x/crypto/bcrypt"
@@ -17,6 +18,10 @@ type App struct {
 	store    *Store
 	jwtKey   []byte
 	configMu sync.Mutex
+	trafficMu sync.Mutex
+	lastTrafficUp uint64
+	lastTrafficDown uint64
+	lastTrafficAt time.Time
 }
 
 func New(cfg Config) (*App, error) {
