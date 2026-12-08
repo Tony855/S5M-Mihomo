@@ -1,0 +1,16 @@
+name: Temporary Go format diagnostic
+on:
+  push:
+    branches: [fix/traffic-monitor-concurrency]
+permissions:
+  contents: read
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: "1.27.4"
+      - name: Print gofmt diff
+        run: gofmt -d internal/app/handlers.go internal/app/handlers_test.go
