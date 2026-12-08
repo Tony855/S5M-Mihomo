@@ -324,9 +324,6 @@ func (a *App) handleOverview(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-var lastUp, lastDown uint64
-var lastTime time.Time
-
 func (a *App) handleMonitorTraffic(w http.ResponseWriter, r *http.Request) {
 	resp, err := a.mihomoReq(http.MethodGet, "/connections", nil)
 	if err != nil {
@@ -341,19 +338,21 @@ func (a *App) handleMonitorTraffic(w http.ResponseWriter, r *http.Request) {
 	}
 	json.NewDecoder(resp.Body).Decode(&data)
 	now := time.Now()
+	a.trafficMu.Lock()
 	upSpeed, downSpeed := uint64(0), uint64(0)
-	if !lastTime.IsZero() {
-		diff := now.Sub(lastTime).Seconds()
+	if !a.lastTrafficAt.IsZero() {
+		diff := now.Sub(a.lastTrafficAt).Seconds()
 		if diff > 0 {
-			if data.UploadTotal >= lastUp {
-				upSpeed = uint64(float64(data.UploadTotal-lastUp) / diff)
+			if data.UploadTotal >= a.lastTrafficUp {
+				upSpeed = uint64(float64(data.UploadTotal-a.lastTrafficUp) / diff)
 			}
-			if data.DownloadTotal >= lastDown {
-				downSpeed = uint64(float64(data.DownloadTotal-lastDown) / diff)
+			if data.DownloadTotal >= a.lastTrafficDown {
+				downSpeed = uint64(float64(data.DownloadTotal-a.lastTrafficDown) / diff)
 			}
 		}
 	}
-	lastUp, lastDown, lastTime = data.UploadTotal, data.DownloadTotal, now
+	a.lastTrafficUp, a.lastTrafficDown, a.lastTrafficAt = data.UploadTotal, data.DownloadTotal, now
+	a.trafficMu.Unlock()
 	writeJSON(w, 200, map[string]any{"up": upSpeed, "down": downSpeed, "conns": len(data.Connections)})
 }
 
