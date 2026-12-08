@@ -83,7 +83,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/s5m-existing-data"
           docker run --rm --entrypoint /bin/sh -v "$RUNNER_TEMP/s5m-existing-data:/data" s5m-mihomo:${{ matrix.arch }}-test -c 'touch /data/legacy-root-owned && chmod 0644 /data/legacy-root-owned'
           test "$(docker run --rm --entrypoint /bin/sh -v "$RUNNER_TEMP/s5m-existing-data:/data" s5m-mihomo:${{ matrix.arch }}-test -c "stat -c %u /data/legacy-root-owned")" = "0"
-          docker run -d --name s5m-mihomo-test -e S5M_ADMIN_PASSWORD=ci-test-password-12345 -v "$RUNNER_TEMP/s5m-existing-data:/data" -p 18080:8081 s5m-mihomo:${{ matrix.arch }}-test
+          docker run -d --name s5m-mihomo-test -e S5M_ADMIN_PASSWORD=ci-test-password-12345 -e S5M_DB=/data/db/s5m.db -e S5M_CONFIG=/data/config/config.yaml -e S5M_BACKUP=/data/backups -e MIHOMO_CONFIG_PATH=/data/config/config.yaml -v "$RUNNER_TEMP/s5m-existing-data:/data" -p 18080:8081 s5m-mihomo:${{ matrix.arch }}-test
           healthy=0
           for i in $(seq 1 45); do if docker exec s5m-mihomo-test wget -q -O - http://127.0.0.1:8081/api/v1/health; then healthy=1; break; fi; sleep 2; done
           test "$healthy" = 1
@@ -98,8 +98,8 @@ jobs:
           done
           test "$(docker exec s5m-mihomo-test stat -c %u /data)" = "10001"
           test "$(docker exec s5m-mihomo-test stat -c %a /data)" = "700"
-          test "$(docker exec s5m-mihomo-test stat -c %u /data/s5m.db)" = "10001"
-          test "$(docker exec s5m-mihomo-test stat -c %a /data/s5m.db)" = "600"
+          test "$(docker exec s5m-mihomo-test stat -c %u /data/db/s5m.db)" = "10001"
+          test "$(docker exec s5m-mihomo-test stat -c %a /data/db/s5m.db)" = "600"
           test "$(docker exec s5m-mihomo-test stat -c %u /data/legacy-root-owned)" = "10001"
           test "$(docker exec s5m-mihomo-test stat -c %a /data/legacy-root-owned)" = "600"
           mihomo_pid="$(docker exec s5m-mihomo-test pidof mihomo)"
@@ -210,7 +210,7 @@ jobs:
           test -n "$backup_path"
           test "$(docker exec s5m-mihomo-test stat -c %u "$backup_path")" = "10001"
           test "$(docker exec s5m-mihomo-test stat -c %a "$backup_path")" = "600"
-          test "$(docker exec s5m-mihomo-test stat -c %u /data/config.yaml)" = "10001"
+          test "$(docker exec s5m-mihomo-test stat -c %u /data/config/config.yaml)" = "10001"
 
       - name: Verify S6 restarts crashed long-running services
         run: |
