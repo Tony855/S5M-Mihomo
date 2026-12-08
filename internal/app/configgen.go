@@ -51,6 +51,7 @@ tun:
     strict-route: true
 dns:
     enable: true
+    ipv6: false
     listen: 0.0.0.0:5353
     enhanced-mode: fake-ip
     fake-ip-range: 198.18.0.1/16
