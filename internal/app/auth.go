@@ -4,10 +4,10 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"net"
-	"net/netip"
 	"fmt"
+	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
@@ -78,9 +78,15 @@ func isTrustedProxy(ip netip.Addr, trusted []netip.Prefix) bool {
 // loginIP only honors X-Forwarded-For when the immediate TCP peer belongs to
 // an explicitly configured trusted proxy CIDR. It walks the chain from right
 // to left so untrusted client-supplied values cannot override the real peer.
-func loginIP(r *http.Request, trusted []netip.Prefix) string {
+func ValidateTrustedProxyCIDRs(raw string) error {
+	_, err := parseTrustedProxyCIDRs(raw)
+	return err
+}
+
+func loginIP(r *http.Request, rawTrusted string) string {
 	peer, peerText := remoteIP(r.RemoteAddr)
-	if !peer.IsValid() || !isTrustedProxy(peer, trusted) {
+	trusted, err := parseTrustedProxyCIDRs(rawTrusted)
+	if err != nil || !peer.IsValid() || !isTrustedProxy(peer, trusted) {
 		return peerText
 	}
 	header := strings.TrimSpace(r.Header.Get("X-Forwarded-For"))
