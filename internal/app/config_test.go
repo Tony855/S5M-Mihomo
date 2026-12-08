@@ -46,7 +46,6 @@ func TestLoadEnvUsesMihomoConfigOverrideAsGeneratedConfigDefault(t *testing.T) {
 	}
 }
 
-
 func TestLoadEnvReadsTrustedProxyCIDRs(t *testing.T) {
 	t.Setenv("S5M_TRUSTED_PROXIES", "127.0.0.1/32,10.20.0.0/16")
 	cfg := LoadEnv()
