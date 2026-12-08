@@ -51,6 +51,7 @@ tun:
     strict-route: true
 dns:
     enable: true
+    ipv6: false
     listen: 0.0.0.0:5353
     enhanced-mode: fake-ip
     fake-ip-range: 198.18.0.1/16
@@ -153,7 +154,6 @@ func (a *App) getOrCreateMihomoSecret(key string) (string, error) {
 	}
 	return secret, nil
 }
-
 
 func buildConfigFromProxies(proxies []Proxy, secret string) (string, error) {
 	eligible := func(p Proxy) bool {
@@ -278,7 +278,6 @@ func buildConfigFromProxies(proxies []Proxy, secret string) (string, error) {
 	out = strings.Replace(out, "__RULES__", rulesYAML, 1)
 	return out, nil
 }
-
 
 // writeAtomicFile replaces path only after the complete file has been written and synced.
 func writeAtomicFile(path string, data []byte, mode os.FileMode) error {

@@ -79,7 +79,23 @@ func TestBuildConfigRejectsInvalidCIDR(t *testing.T) {
 	}
 }
 
-func TestBuildConfigRejectsOverlappingCIDRs(t *testing.T) { p:=[]Proxy{{Name:"wide",Mode:"proxy",Type:"socks5",Server:"192.0.2.10",Port:1080,SourceCIDR:"192.168.1.0/24",Enabled:true},{Name:"narrow",Mode:"proxy",Type:"socks5",Server:"192.0.2.11",Port:1080,SourceCIDR:"192.168.1.10/32",Enabled:true}}; if _,err:=buildConfigFromProxies(p,"test-secret"); err==nil { t.Fatal("overlapping source CIDRs must be rejected") } }
+func TestBuildConfigRejectsOverlappingCIDRs(t *testing.T) {
+	proxies := []Proxy{
+		{
+			Name: "wide", Mode: "proxy", Type: "socks5",
+			Server: "192.0.2.10", Port: 1080,
+			SourceCIDR: "192.168.1.0/24", Enabled: true,
+		},
+		{
+			Name: "narrow", Mode: "proxy", Type: "socks5",
+			Server: "192.0.2.11", Port: 1080,
+			SourceCIDR: "192.168.1.10/32", Enabled: true,
+		},
+	}
+	if _, err := buildConfigFromProxies(proxies, "test-secret"); err == nil {
+		t.Fatal("overlapping source CIDRs must be rejected")
+	}
+}
 
 func TestWriteAtomicFileReplacesContentsAndKeepsPrivateMode(t *testing.T) {
 	dir := t.TempDir()
@@ -113,7 +129,6 @@ func TestWriteAtomicFileReplacesContentsAndKeepsPrivateMode(t *testing.T) {
 	}
 }
 
-
 func TestApplyTunSettingDefaultsToDisabled(t *testing.T) {
 	config, err := buildConfigFromProxies(nil, "test-secret")
 	if err != nil {
@@ -128,7 +143,10 @@ func TestApplyTunSettingDefaultsToDisabled(t *testing.T) {
 		t.Fatal("default config must not retain enabled TUN")
 	}
 	if !strings.Contains(got, "ipv6: false") {
-		t.Fatal("IPv6 must remain explicitly disabled by default")
+		t.Fatal("global IPv6 must remain explicitly disabled by default")
+	}
+	if !strings.Contains(got, "dns:\n    enable: true\n    ipv6: false") {
+		t.Fatal("DNS AAAA resolution must remain explicitly disabled by default")
 	}
 }
 
