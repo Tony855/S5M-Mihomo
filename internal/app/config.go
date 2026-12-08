@@ -28,7 +28,7 @@ type Config struct {
 	AdminPass        string
 	MihomoAPI        string
 	MihomoSecret     string
-	MihomoConfigPath string
+	MihomoConfigPath  string
 	TrustedProxyCIDRs string
 
 	trafficState *trafficState
@@ -64,7 +64,7 @@ func LoadEnv() Config {
 		AdminPass:        env("S5M_ADMIN_PASSWORD", ""),
 		MihomoAPI:        env("MIHOMO_API", "http://127.0.0.1:9090"),
 		MihomoSecret:     env("MIHOMO_SECRET", ""),
-		MihomoConfigPath: env("MIHOMO_CONFIG_PATH", configPath),
+		MihomoConfigPath:  env("MIHOMO_CONFIG_PATH", configPath),
 		TrustedProxyCIDRs: env("S5M_TRUSTED_PROXIES", ""),
 		trafficState:     &trafficState{},
 	}
