@@ -80,14 +80,15 @@ jobs:
           for i in $(seq 1 45); do if docker exec s5m-mihomo-test wget -q -O - http://127.0.0.1/api/v1/health; then healthy=1; break; fi; sleep 2; done
           test "$healthy" = 1
           docker exec s5m-mihomo-test sh -c 'ps | grep -E "[m]ihomo -d /data|[s]5m-mihomo serve"'
-      - name: Verify live DNS upstream and encrypted bootstrap
+      - name: Verify DNS fails closed without enabled proxy nodes
         run: |
           docker exec s5m-mihomo-test apk add --no-cache bind-tools
-          # TXT queries are not answered from the Fake-IP pool; a successful
-          # response exercises the configured upstream and its bootstrap path.
-          answer="$(docker exec s5m-mihomo-test dig @127.0.0.1 -p 5353 example.com TXT +time=8 +tries=1 +noall +comments +answer)"
+          # The empty inventory generates a REJECT-only DNS egress group.
+          # A TXT query must not silently escape through the container's
+          # direct network path when no proxy is configured.
+          answer="$(docker exec s5m-mihomo-test dig @127.0.0.1 -p 5353 example.com TXT +time=4 +tries=1 +noall +comments +answer || true)"
           printf '%s\\n' "$answer"
-          echo "$answer" | grep -q 'status: NOERROR'
+          ! echo "$answer" | grep -q 'status: NOERROR'
       - name: Verify S6 restarts crashed long-running services
         run: |
           for service in mihomo s5m-mihomo; do
