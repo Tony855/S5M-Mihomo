@@ -100,6 +100,7 @@
         <el-menu-item index="proxies">代理管理</el-menu-item>
         
         <el-menu-item index="config">配置管理</el-menu-item>
+        <el-menu-item index="system">系统维护</el-menu-item>
       </el-menu>
     </el-aside>
 
@@ -242,6 +243,52 @@
     </div>
     <p style="color:var(--sub);font-size:12px;">首次使用请生成订阅密钥。轮换后旧链接立即失效；新链接只在本次操作后显示，请及时复制保存。</p>
   </div>
+
+      <div v-if="page === 'system'">
+        <div class="card-panel">
+          <div class="card-title">系统日志</div>
+          <p style="color:var(--sub);font-size:12px;">显示 S5M 管理进程最近 100 行日志；数据保存在进程内存中，重启后清空。完整容器日志仍可通过 Docker/S6 日志查看。</p>
+          <div style="display:flex;gap:10px;margin:10px 0;">
+            <el-button size="small" @click="loadLogs">刷新日志</el-button>
+          </div>
+          <el-input v-model="logsText" type="textarea" :rows="12" readonly placeholder="暂无日志"></el-input>
+        </div>
+        <div class="card-panel">
+          <div class="card-title">备份与恢复</div>
+          <p style="color:var(--sub);font-size:12px;">备份为 SQLite 一致性快照。恢复前系统会自动保存当前数据库；上传文件最大 128 MiB。恢复会替换管理员、代理、设置和配置历史。</p>
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+            <el-button type="primary" @click="downloadBackup" :loading="backupBusy">下载数据库备份</el-button>
+            <input type="file" accept=".db,.sqlite,.sqlite3,application/octet-stream" @change="onRestoreFile" />
+            <el-button type="warning" @click="restoreBackup" :loading="restoreBusy" :disabled="!restoreFile">验证并恢复备份</el-button>
+          </div>
+        </div>
+        <div class="card-panel">
+          <div class="card-title">配置版本历史</div>
+          <div style="margin-bottom:10px;"><el-button size="small" @click="loadVersions">刷新版本</el-button></div>
+          <el-table :data="configVersions" stripe style="width:100%">
+            <el-table-column prop="version" label="版本" width="90"></el-table-column>
+            <el-table-column prop="status" label="状态" width="110"></el-table-column>
+            <el-table-column prop="sha256" label="SHA256" min-width="180"></el-table-column>
+            <el-table-column prop="created_at" label="创建时间" min-width="170"></el-table-column>
+            <el-table-column label="操作" width="110">
+              <template #default="scope">
+                <el-button size="small" type="warning" @click="rollbackVersion(scope.row)" :disabled="scope.row.status === 'active'">回滚</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+          <p v-if="!configVersions.length" style="color:var(--sub);font-size:12px;">暂无已保存的配置版本。</p>
+        </div>
+        <div class="card-panel">
+          <div class="card-title">管理员密码</div>
+          <el-form label-width="110px" style="max-width:520px;">
+            <el-form-item label="当前密码"><el-input v-model="passwordForm.old" type="password" show-password autocomplete="current-password"></el-input></el-form-item>
+            <el-form-item label="新密码"><el-input v-model="passwordForm.new" type="password" show-password autocomplete="new-password"></el-input></el-form-item>
+            <el-form-item label="确认新密码"><el-input v-model="passwordForm.confirm" type="password" show-password autocomplete="new-password"></el-input></el-form-item>
+            <el-button type="primary" @click="changePassword" :loading="passwordBusy">修改密码并退出所有旧会话</el-button>
+          </el-form>
+          <p style="color:var(--sub);font-size:12px;">新密码至少 12 位。修改成功后，所有使用旧密码签发的登录令牌立即失效。</p>
+        </div>
+      </div>
 </div>
 </el-main>
   </el-container>
@@ -272,6 +319,13 @@ createApp({
     const rotatingSubscriptionToken = ref(false);
     const configYaml = ref('');
     const publishing = ref(false);
+    const logsText = ref('');
+    const configVersions = ref([]);
+    const backupBusy = ref(false);
+    const restoreBusy = ref(false);
+    const restoreFile = ref(null);
+    const passwordBusy = ref(false);
+    const passwordForm = reactive({ old: '', new: '', confirm: '' });
 
     const proxyDialog = ref(false);
     const proxyForm = reactive({ id: 0, name: '', type: 'socks5', server: '', port: 1080, source_cidr: '0.0.0.0/0', enabled: true, username: '', password: '' });
@@ -341,13 +395,14 @@ createApp({
       loggingIn.value = false;
     };
 
-    const PAGES = ['dashboard','proxies','config'];
+    const PAGES = ['dashboard','proxies','config','system'];
     const switchPage = (v) => {
       if (!PAGES.includes(v)) v = 'dashboard';
       page.value = v;
       if (v === 'dashboard') loadOverview();
       if (v === 'proxies') loadProxies();
       if (v === 'config') { loadSettings(); loadConfig(); }
+      if (v === 'system') loadSystem();
     };
 
     const loadOverview = async () => {
@@ -589,6 +644,103 @@ const safeCopy = async (text) => {
       rotatingSubscriptionToken.value = false;
     };
 
+    const loadLogs = async () => {
+      try {
+        const res = await api('/api/v1/logs?t=' + Date.now());
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || '读取日志失败');
+        logsText.value = data.logs || '';
+      } catch (e) { showMsg(e.message || '读取日志失败', 'error'); }
+    };
+
+    const loadVersions = async () => {
+      try {
+        const res = await api('/api/v1/config/versions?t=' + Date.now());
+        const data = await res.json().catch(() => []);
+        if (!res.ok) throw new Error(await parseErr(res));
+        configVersions.value = Array.isArray(data) ? data : [];
+      } catch (e) { showMsg(e.message || '读取配置版本失败', 'error'); }
+    };
+
+    const loadSystem = async () => {
+      await Promise.all([loadLogs(), loadVersions()]);
+    };
+
+    const downloadBackup = async () => {
+      backupBusy.value = true;
+      try {
+        const res = await api('/api/v1/backup');
+        if (!res.ok) throw new Error(await parseErr(res));
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 's5m_backup.db';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+        showMsg('备份下载已开始', 'success');
+      } catch (e) { showMsg(e.message || '备份下载失败', 'error'); }
+      finally { backupBusy.value = false; }
+    };
+
+    const onRestoreFile = (event) => {
+      restoreFile.value = event.target.files && event.target.files[0] ? event.target.files[0] : null;
+    };
+
+    const restoreBackup = async () => {
+      if (!restoreFile.value) return;
+      if (!window.confirm('恢复将替换当前管理员、代理、设置和配置历史。系统会先自动备份当前数据库。确认继续？')) return;
+      restoreBusy.value = true;
+      try {
+        const form = new FormData();
+        form.append('file', restoreFile.value);
+        const res = await api('/api/v1/restore', { method: 'POST', body: form });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || data.message || '恢复失败');
+        showMsg(data.message || '数据库恢复成功', 'success');
+        restoreFile.value = null;
+        await loadSystem();
+        await loadProxies();
+      } catch (e) { showMsg(e.message || '恢复失败', 'error'); }
+      finally { restoreBusy.value = false; }
+    };
+
+    const rollbackVersion = async (row) => {
+      if (!row || !row.version) return;
+      if (!window.confirm('确定回滚到配置版本 #' + row.version + '？回滚会生成并发布一个新版本。')) return;
+      try {
+        const res = await api('/api/v1/config/rollback', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ version: row.version })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.ok !== true) throw new Error(data.message || data.error || '回滚失败');
+        showMsg(data.message || '回滚成功', 'success');
+        await Promise.all([loadVersions(), loadConfig()]);
+      } catch (e) { showMsg(e.message || '回滚失败', 'error'); }
+    };
+
+    const changePassword = async () => {
+      if (!passwordForm.old || !passwordForm.new || !passwordForm.confirm) return showMsg('请完整填写密码', 'warning');
+      if (passwordForm.new.length < 12) return showMsg('新密码至少 12 位', 'warning');
+      if (passwordForm.new !== passwordForm.confirm) return showMsg('两次输入的新密码不一致', 'warning');
+      passwordBusy.value = true;
+      try {
+        const res = await api('/api/v1/auth/password', {
+          method: 'PUT', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ old: passwordForm.old, new: passwordForm.new })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || data.message || '密码修改失败');
+        passwordForm.old = ''; passwordForm.new = ''; passwordForm.confirm = '';
+        logout();
+        showMsg(data.message || '密码已更新，请使用新密码登录', 'success');
+      } catch (e) { showMsg(e.message || '密码修改失败', 'error'); }
+      finally { passwordBusy.value = false; }
+    };
+
     const publishConfig = async () => {
       publishing.value = true;
       try {
@@ -627,6 +779,8 @@ const safeCopy = async (text) => {
       switchPage, doLogin, logout,
       loadProxies, openCreateProxy, openEditProxy, saveProxy, deleteProxy, importProxies, handleFileUpload,
       loadSettings, loadConfig, publishConfig, safeCopy, rotateSubscriptionToken,
+      logsText, configVersions, backupBusy, restoreBusy, restoreFile, passwordBusy, passwordForm,
+      loadLogs, loadVersions, downloadBackup, onRestoreFile, restoreBackup, rollbackVersion, changePassword,
       fmtBytes, fmtSpeed
     };
   }
