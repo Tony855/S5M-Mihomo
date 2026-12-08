@@ -214,3 +214,60 @@ func TestMonitorTrafficConcurrentRequestsAreRaceFree(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+
+func TestHandleImportProxiesAcceptsFrontendStructuredPayload(t *testing.T) {
+	store, err := OpenStore(t.TempDir() + "/s5m.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+
+	a := &App{store: store}
+	body := `{"proxies":[{"name":"node-ui","type":"socks5","server":"192.0.2.10","port":1080,"source_cidr":"0.0.0.0/0","enabled":true,"extra":{"username":"user","password":"secret"}}]}`
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/proxies/import", strings.NewReader(body))
+	a.handleImportProxies(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("import status = %d, body=%s", rec.Code, rec.Body.String())
+	}
+	proxies, err := store.ListProxies()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(proxies) != 1 || proxies[0].Name != "node-ui" || proxies[0].Port != 1080 {
+		t.Fatalf("frontend structured payload was not persisted: %#v", proxies)
+	}
+	if proxies[0].Extra["username"] != "user" {
+		t.Fatalf("proxy credentials were not preserved: %#v", proxies[0].Extra)
+	}
+}
+
+func TestHandleImportProxiesAcceptsDocumentedTextAndRejectsInvalidPort(t *testing.T) {
+	store, err := OpenStore(t.TempDir() + "/s5m.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+
+	a := &App{store: store}
+	body := `{"content":"node-text socks5 192.0.2.11 1080\nbad-port socks5 192.0.2.12 70000"}`
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/proxies/import", strings.NewReader(body))
+	a.handleImportProxies(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("import status = %d, body=%s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), `"success":1`) || !strings.Contains(rec.Body.String(), `"fail":1`) {
+		t.Fatalf("expected one successful and one rejected row, got %s", rec.Body.String())
+	}
+	proxies, err := store.ListProxies()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(proxies) != 1 || proxies[0].Name != "node-text" {
+		t.Fatalf("invalid port was persisted or valid row was lost: %#v", proxies)
+	}
+}
