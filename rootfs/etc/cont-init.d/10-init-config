@@ -1,5 +1,6 @@
 #!/command/with-contenv sh
 set -eu
+umask 077
 
 data_dir="${S5M_DATA_DIR:-/data}"
 case "$data_dir" in
@@ -100,6 +101,10 @@ needs_migration=0
 if [ ! -f "$marker" ] || [ "$(stat -c %u "$marker")" != "10001" ]; then
   needs_migration=1
 elif [ -n "$(find "$data_root" -xdev ! -uid 10001 -print -quit)" ]; then
+  needs_migration=1
+elif [ -n "$(find "$data_root" -xdev -type d ! -perm 0700 -print -quit)" ]; then
+  needs_migration=1
+elif [ -n "$(find "$data_root" -xdev -type f ! -perm 0600 -print -quit)" ]; then
   needs_migration=1
 fi
 
