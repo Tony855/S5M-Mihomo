@@ -92,7 +92,7 @@ jobs:
       - name: Verify services and persistent data run as non-root
         run: |
           for service in mihomo s5m-mihomo; do
-            pid="$(docker exec s5m-mihomo-test sh -c "pidof '$service' 2>/dev/null | awk '{print \$1}'")"
+            pid="$(docker exec s5m-mihomo-test pidof "$service" 2>/dev/null | cut -d ' ' -f1)"
             test -n "$pid"
             uid="$(docker exec s5m-mihomo-test awk '/^Uid:/ {print $2}' "/proc/$pid/status")"
             test "$uid" = "10001"
@@ -103,7 +103,7 @@ jobs:
           test "$(docker exec s5m-mihomo-test stat -c %a /data/s5m.db)" = "600"
           test "$(docker exec s5m-mihomo-test stat -c %u /data/legacy-root-owned)" = "10001"
           test "$(docker exec s5m-mihomo-test stat -c %a /data/legacy-root-owned)" = "600"
-          mihomo_pid="$(docker exec s5m-mihomo-test sh -c "pidof mihomo | awk '{print \\$1}'")"
+          mihomo_pid="$(docker exec s5m-mihomo-test pidof mihomo)"
           cap_eff="$(docker exec s5m-mihomo-test awk '/^CapEff:/ {print $2}' "/proc/$mihomo_pid/status")"
           test "$((0x$cap_eff & 0x1000))" -eq 0
       - name: Verify opt-in TUN capability is retained by non-root Mihomo
@@ -115,7 +115,7 @@ jobs:
             sleep 2
           done
           test "$healthy" = 1
-          pid="$(docker exec s5m-mihomo-tun-cap-test sh -c "pidof mihomo | awk '{print \\$1}'")"
+          pid="$(docker exec s5m-mihomo-tun-cap-test pidof mihomo)"
           test -n "$pid"
           uid="$(docker exec s5m-mihomo-tun-cap-test awk '/^Uid:/ {print $2}' "/proc/$pid/status")"
           test "$uid" = "10001"
@@ -212,12 +212,12 @@ jobs:
       - name: Verify S6 restarts crashed long-running services
         run: |
           for service in mihomo s5m-mihomo; do
-            old_pid="$(docker exec s5m-mihomo-test sh -c "pidof '$service' 2>/dev/null || true" | awk '{print $1}')"
+            pid="$(docker exec s5m-mihomo-test pidof "$service" 2>/dev/null | cut -d ' ' -f1)"
             test -n "$old_pid"
             docker exec s5m-mihomo-test kill "$old_pid"
             restarted=0
             for i in $(seq 1 30); do
-              new_pid="$(docker exec s5m-mihomo-test sh -c "pidof '$service' 2>/dev/null || true" | awk '{print $1}')"
+            pid="$(docker exec s5m-mihomo-test pidof "$service" 2>/dev/null | cut -d ' ' -f1)"
               if [ -n "$new_pid" ] && [ "$new_pid" != "$old_pid" ]; then
                 restarted=1
                 break
