@@ -6,7 +6,7 @@ This image runs as one RouterOS container connected through VETH. RouterOS suppo
 - Keep Mihomo `tun.enable: false`. The image does not assume RouterOS passes `/dev/net/tun`, `CAP_NET_ADMIN`, or host route control.
 - RouterOS owns VETH, routes, firewall, NAT and policy routing. Mihomo listens on mixed proxy port `7890` and DNS `5353`.
 - Go and Mihomo are S6-supervised in the same image; no Agent container is required.
-- Persist `/data` on external storage. MikroTik recommends fast external storage for container layers and volumes.
+- Persist `/data` on external storage that preserves POSIX UID/GID ownership and mode bits. First start migrates data ownership to UID/GID 10001 and restricts directories/files to 0700/0600; verify the RouterOS storage filesystem supports `chown`/`chmod` before upgrading. MikroTik recommends fast external storage for container layers and volumes.
 - Install the RouterOS `container` package and enable container mode. Enabling container mode requires physical confirmation on the router.
 
 ## Example RouterOS configuration
