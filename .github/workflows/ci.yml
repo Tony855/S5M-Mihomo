@@ -77,7 +77,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/s5m-existing-data"
           docker run --rm --entrypoint /bin/sh -v "$RUNNER_TEMP/s5m-existing-data:/data" s5m-mihomo:${{ matrix.arch }}-test -c 'touch /data/legacy-root-owned && chmod 0644 /data/legacy-root-owned'
-          test "$(stat -c %u "$RUNNER_TEMP/s5m-existing-data/legacy-root-owned")" = "0"
+          test "$(docker run --rm --entrypoint /bin/sh -v "$RUNNER_TEMP/s5m-existing-data:/data" s5m-mihomo:${{ matrix.arch }}-test -c "stat -c %u /data/legacy-root-owned")" = "0"
           docker run -d --name s5m-mihomo-test -e S5M_ADMIN_PASSWORD=ci-test-password-12345 -v "$RUNNER_TEMP/s5m-existing-data:/data" -p 18080:8081 s5m-mihomo:${{ matrix.arch }}-test
           healthy=0
           for i in $(seq 1 45); do if docker exec s5m-mihomo-test wget -q -O - http://127.0.0.1:8081/api/v1/health; then healthy=1; break; fi; sleep 2; done
