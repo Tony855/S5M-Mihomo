@@ -9,7 +9,6 @@ import (
 	"sync"
 	"log/slog"
 	"net/http"
-	"net/netip"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -17,15 +16,10 @@ type App struct {
 	cfg      Config
 	store    *Store
 	jwtKey   []byte
-	trustedProxies []netip.Prefix
 	configMu sync.Mutex
 }
 
 func New(cfg Config) (*App, error) {
-	trustedProxies, err := parseTrustedProxyCIDRs(cfg.TrustedProxyCIDRs)
-	if err != nil {
-		return nil, err
-	}
 	st, err := OpenStore(cfg.DBPath)
 	if err != nil {
 		return nil, err
@@ -33,7 +27,7 @@ func New(cfg Config) (*App, error) {
 		secret := strings.TrimSpace(cfg.JWTSecret)
 	if secret == "" { settings, e := st.GetSettings(); if e != nil { return nil, e }; secret = strings.TrimSpace(settings["jwt_secret"]); if secret == "" { secret, e = randomHex(32); if e != nil { return nil, fmt.Errorf("generate JWT secret: %w", e) }; if _, e = st.CreateSettingIfAbsent("jwt_secret", secret); e != nil { return nil, e }; settings, e = st.GetSettings(); if e != nil { return nil, e }; secret = strings.TrimSpace(settings["jwt_secret"]); if secret == "" { return nil, fmt.Errorf("JWT secret persistence failed") } } }
 	cfg.JWTSecret = secret
-	a := &App{cfg: cfg, store: st, jwtKey: []byte(secret), trustedProxies: trustedProxies}
+	a := &App{cfg: cfg, store: st, jwtKey: []byte(secret)}
 	if err := a.ensureAdmin(); err != nil { return nil, err }
 	if _, err := os.Stat(cfg.ConfigPath); err != nil && !os.IsNotExist(err) { return nil, err }
 	if err := os.MkdirAll(filepath.Dir(cfg.ConfigPath), 0o700); err != nil { return nil, err }
