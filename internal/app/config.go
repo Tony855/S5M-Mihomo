@@ -42,7 +42,7 @@ func LoadEnv() Config {
 	// environment variables remain supported as explicit overrides.
 	dataDir := filepath.Clean(env("S5M_DATA_DIR", "/data"))
 	return Config{
-		Addr:             env("S5M_ADDR", ":80"),
+		Addr:             env("S5M_ADDR", ":8081"),
 		DBPath:           env("S5M_DB", filepath.Join(dataDir, "s5m.db")),
 		ConfigPath:       env("S5M_CONFIG", filepath.Join(dataDir, "config.yaml")),
 		BackupDir:        env("S5M_BACKUP", filepath.Join(dataDir, "backups")),
