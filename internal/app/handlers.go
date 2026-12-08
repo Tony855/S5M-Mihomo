@@ -4,6 +4,8 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"fmt"
+	"golang.org/x/crypto/bcrypt"
+	"gopkg.in/yaml.v3"
 	"log/slog"
 	"net"
 	"net/http"
@@ -13,8 +15,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"golang.org/x/crypto/bcrypt"
-	"gopkg.in/yaml.v3"
 )
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
@@ -96,7 +96,9 @@ func (a *App) handlePassword(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"message": "密码已更新"})
 }
 
-func isInternalSettingKey(key string) bool { return strings.HasPrefix(key, "mihomo_secret_") || key == "jwt_secret" || key == "sub_token" }
+func isInternalSettingKey(key string) bool {
+	return strings.HasPrefix(key, "mihomo_secret_") || key == "jwt_secret" || key == "sub_token"
+}
 
 func (a *App) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 	settings, err := a.store.GetSettings()
@@ -426,7 +428,7 @@ func (a *App) handleRotateSubscriptionToken(w http.ResponseWriter, r *http.Reque
 	// reads never expose it. Rotating immediately invalidates the previous URL.
 	writeJSON(w, http.StatusOK, map[string]string{
 		"subscription_path": "/api/v1/subscribe?token=" + token,
-		"message": "订阅密钥已轮换，旧订阅链接立即失效；请妥善保存新链接",
+		"message":           "订阅密钥已轮换，旧订阅链接立即失效；请妥善保存新链接",
 	})
 }
 
@@ -568,4 +570,3 @@ func (a *App) handleSaveConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 200, map[string]string{"message": "配置草稿已保存"})
 }
-
