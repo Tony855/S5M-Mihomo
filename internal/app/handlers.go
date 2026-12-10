@@ -317,13 +317,6 @@ func (a *App) handlePublish(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": "发布成功"})
 }
 
-func (a *App) handleVersions(w http.ResponseWriter, r *http.Request) {
-	writeErr(w, http.StatusGone, "配置版本历史功能已移除")
-}
-
-func (a *App) handleRollback(w http.ResponseWriter, r *http.Request) {
-	writeErr(w, http.StatusGone, "配置回滚功能已移除")
-}
 func (a *App) handleOverview(w http.ResponseWriter, r *http.Request) {
 	list, err := a.store.ListProxies()
 	if err != nil {
