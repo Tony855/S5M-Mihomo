@@ -19,8 +19,8 @@ const maxRestoreUpload = 128 << 20
 var restoreMu sync.Mutex
 
 var requiredBackupColumns = map[string][]string{
-	"users": {"id", "username", "password_hash", "role", "enabled"},
-	"proxies": {"id", "name", "mode", "type", "server", "port", "source_cidr", "config_json", "enabled"},
+	"users":    {"id", "username", "password_hash", "role", "enabled"},
+	"proxies":  {"id", "name", "mode", "type", "server", "port", "source_cidr", "config_json", "enabled"},
 	"settings": {"key", "value"},
 }
 
