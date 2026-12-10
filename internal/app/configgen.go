@@ -432,6 +432,14 @@ func (a *App) reloadPublishedConfig() error {
 	return a.ReloadMihomo()
 }
 
+func (a *App) recordVersionFailure(cv *ConfigVersion, status string, cause error) error {
+	cv.Status = status
+	if err := a.store.UpdateVersionStatus(cv.Version, status); err != nil {
+		return fmt.Errorf("%w; additionally failed to persist config version status %q: %v", cause, status, err)
+	}
+	return cause
+}
+
 func (a *App) Publish() (*ConfigVersion, error) {
 	a.configMu.Lock()
 	defer a.configMu.Unlock()
@@ -521,20 +529,17 @@ func (a *App) Publish() (*ConfigVersion, error) {
 	cv := &ConfigVersion{Version: v, SHA256: sha, Status: "published"}
 	if err := a.reloadPublishedConfig(); err != nil {
 		if restoreErr := restoreOld(); restoreErr != nil {
-			cv.Status = "published_reload_failed_restore_failed"
-			_ = a.store.UpdateVersionStatus(v, cv.Status)
-			return cv, fmt.Errorf("新配置重载失败: %v；恢复旧配置失败: %w", err, restoreErr)
+			return cv, a.recordVersionFailure(cv, "published_reload_failed_restore_failed",
+				fmt.Errorf("新配置重载失败: %v；恢复旧配置失败: %w", err, restoreErr))
 		}
 		if hadOld {
 			if reloadOldErr := a.reloadPublishedConfig(); reloadOldErr != nil {
-				cv.Status = "published_reload_failed_old_reload_failed"
-				_ = a.store.UpdateVersionStatus(v, cv.Status)
-				return cv, fmt.Errorf("新配置重载失败: %v；旧配置已恢复文件，但重载旧配置也失败: %w", err, reloadOldErr)
+				return cv, a.recordVersionFailure(cv, "published_reload_failed_old_reload_failed",
+					fmt.Errorf("新配置重载失败: %v；旧配置已恢复文件，但重载旧配置也失败: %w", err, reloadOldErr))
 			}
 		}
-		cv.Status = "published_reload_failed_rolled_back"
-		_ = a.store.UpdateVersionStatus(v, cv.Status)
-		return cv, fmt.Errorf("新配置重载失败，已恢复旧配置: %w", err)
+		return cv, a.recordVersionFailure(cv, "published_reload_failed_rolled_back",
+			fmt.Errorf("新配置重载失败，已恢复旧配置: %w", err))
 	}
 
 	return cv, nil
@@ -615,26 +620,22 @@ func (a *App) Rollback(version int) (*ConfigVersion, error) {
 	if err := a.reloadPublishedConfig(); err != nil {
 		if !hadOld {
 			_ = os.Remove(a.cfg.ConfigPath)
-			cv.Status = "rollback_failed_no_previous_config"
-			_ = a.store.UpdateVersionStatus(version, cv.Status)
-			return cv, fmt.Errorf("历史配置重载失败，原先不存在配置文件，已移除回滚文件: %w", err)
+			return cv, a.recordVersionFailure(cv, "rollback_failed_no_previous_config",
+				fmt.Errorf("历史配置重载失败，原先不存在配置文件，已移除回滚文件: %w", err))
 		}
 
 		if restoreErr := writeAtomicFile(a.cfg.ConfigPath, oldConfig, 0o600); restoreErr != nil {
-			cv.Status = "rollback_failed_restore_failed"
-			_ = a.store.UpdateVersionStatus(version, cv.Status)
-			return cv, fmt.Errorf("历史配置重载失败: %v；恢复原配置失败: %w", err, restoreErr)
+			return cv, a.recordVersionFailure(cv, "rollback_failed_restore_failed",
+				fmt.Errorf("历史配置重载失败: %v；恢复原配置失败: %w", err, restoreErr))
 		}
 
 		if reloadErr := a.reloadPublishedConfig(); reloadErr != nil {
-			cv.Status = "rollback_failed_old_reload_failed"
-			_ = a.store.UpdateVersionStatus(version, cv.Status)
-			return cv, fmt.Errorf("历史配置重载失败: %v；原配置文件已恢复，但重新加载也失败: %w", err, reloadErr)
+			return cv, a.recordVersionFailure(cv, "rollback_failed_old_reload_failed",
+				fmt.Errorf("历史配置重载失败: %v；原配置文件已恢复，但重新加载也失败: %w", err, reloadErr))
 		}
 
-		cv.Status = "rollback_failed_restored"
-		_ = a.store.UpdateVersionStatus(version, cv.Status)
-		return cv, fmt.Errorf("回滚失败，已恢复原配置并重新加载: %w", err)
+		return cv, a.recordVersionFailure(cv, "rollback_failed_restored",
+			fmt.Errorf("回滚失败，已恢复原配置并重新加载: %w", err))
 	}
 
 	cv.Status = "rolled_back"
