@@ -117,6 +117,9 @@ func (a *App) Router(static fs.FS) http.Handler {
 	for pattern, handler := range authed {
 		mux.HandleFunc(pattern, a.auth(handler))
 	}
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+		http.NotFound(w, r)
+	})
 
 	mux.Handle("/", http.FileServer(http.FS(static)))
 	return withRecover(mux)
