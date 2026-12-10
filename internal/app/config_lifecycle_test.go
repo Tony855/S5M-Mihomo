@@ -61,7 +61,7 @@ func TestPublishValidationFailurePreservesCurrentConfig(t *testing.T) {
 	const oldConfig = "mixed-port: 7891\n"
 	writeLifecycleConfig(t, configPath, oldConfig)
 
-	if err := app.Publish(); !errors.Is(err, validationErr) {
+	if _, err := app.Publish(); !errors.Is(err, validationErr) {
 		t.Fatalf("Publish() error = %v, want validation error", err)
 	}
 	if got := readLifecycleConfig(t, configPath); got != oldConfig {
@@ -84,7 +84,7 @@ func TestPublishReloadFailureRestoresAndReloadsPreviousConfig(t *testing.T) {
 	const oldConfig = "mixed-port: 7891\n"
 	writeLifecycleConfig(t, configPath, oldConfig)
 
-	err := app.Publish()
+	_, err := app.Publish()
 	if err == nil || !strings.Contains(err.Error(), "已恢复旧配置") {
 		t.Fatalf("Publish() error = %v, want restored-config error", err)
 	}
@@ -102,7 +102,7 @@ func TestPublishReloadFailureWithoutPreviousConfigRemovesCandidate(t *testing.T)
 		calls++
 		return errors.New("mihomo unavailable")
 	})
-	if err := app.Publish(); err == nil || !strings.Contains(err.Error(), "不存在旧配置可恢复") {
+	if _, err := app.Publish(); err == nil || !strings.Contains(err.Error(), "不存在旧配置可恢复") {
 		t.Fatalf("Publish() error = %v, want no-previous-config error", err)
 	}
 	if _, err := os.Stat(configPath); !os.IsNotExist(err) {
@@ -115,49 +115,20 @@ func TestPublishReloadFailureWithoutPreviousConfigRemovesCandidate(t *testing.T)
 
 func TestPublishDoesNotPersistConfigHistoryOrYAMLSnapshots(t *testing.T) {
 	app, store, configPath := newConfigLifecycleTestApp(t, nil, func() error { return nil })
-	if err := app.Publish(); err != nil {
+	if _, err := app.Publish(); err != nil {
 		t.Fatalf("Publish() failed: %v", err)
 	}
 	if _, err := os.Stat(configPath); err != nil {
 		t.Fatalf("published config missing: %v", err)
 	}
 	var count int
-	if err := store.db.QueryRow("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='config_versions'").Scan(&count); err != nil {
+	if err := store.db.QueryRow("SELECT count(*) FROM config_versions").Scan(&count); err != nil {
 		t.Fatal(err)
 	}
 	if count != 0 {
-		t.Fatal("config_versions table must not exist after migration")
+		t.Fatalf("publishing config must not persist history; found %d rows", count)
 	}
 	if _, err := os.Stat(app.cfg.BackupDir); !os.IsNotExist(err) {
 		t.Fatalf("publishing config must not create YAML history backup directory; stat err=%v", err)
-	}
-}
-
-func TestMigrationDropsLegacyConfigVersionsTable(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "legacy.db")
-	legacy, err := OpenStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := legacy.db.Exec(`CREATE TABLE config_versions(id INTEGER PRIMARY KEY, version INTEGER, sha256 TEXT, yaml_text TEXT, status TEXT, created_at TEXT)`); err != nil {
-		t.Fatal(err)
-	}
-	if err := legacy.db.Close(); err != nil {
-		t.Fatal(err)
-	}
-	upgraded, err := OpenStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer upgraded.db.Close()
-	var count int
-	if err := upgraded.db.QueryRow("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='config_versions'").Scan(&count); err != nil {
-		t.Fatal(err)
-	}
-	if count != 0 {
-		t.Fatal("upgrade must remove legacy config_versions table")
-	}
-	if _, err := upgraded.db.Exec("INSERT INTO proxies(name,mode,type,server,port,source_cidr,config_json,enabled) VALUES('kept','proxy','socks5','192.0.2.1',1080,'0.0.0.0/0','{}',1)"); err != nil {
-		t.Fatalf("core proxy table must remain writable after migration: %v", err)
 	}
 }
