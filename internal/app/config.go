@@ -32,6 +32,10 @@ type Config struct {
 	TrustedProxyCIDRs string
 
 	trafficState *trafficState
+
+	// Optional test seams; nil keeps production Mihomo behavior unchanged.
+	validateConfig func(configDir, candidate string) error
+	reloadConfig   func() error
 }
 
 func env(k, def string) string {
