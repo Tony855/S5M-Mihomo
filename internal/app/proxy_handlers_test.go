@@ -1,0 +1,162 @@
+package app
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func TestValidateProxyModesAndDefaults(t *testing.T) {
+	tests := []struct {
+		name      string
+		proxy     Proxy
+		wantError bool
+		wantMode  string
+	}{
+		{
+			name: "default mode is proxy",
+			proxy: Proxy{Name: "default-node", Type: "socks5", Server: "192.0.2.10", Port: 1080},
+			wantMode: "proxy",
+		},
+		{
+			name: "china node",
+			proxy: Proxy{Name: "china-node", Mode: "china", Type: "socks5", Server: "192.0.2.11", Port: 1080},
+			wantMode: "china",
+		},
+		{
+			name: "game node",
+			proxy: Proxy{Name: "game-node", Mode: "game", Type: "socks5", Server: "192.0.2.12", Port: 1080},
+			wantMode: "game",
+		},
+		{
+			name: "direct node",
+			proxy: Proxy{Name: "direct-node", Mode: "direct"},
+			wantMode: "direct",
+		},
+		{
+			name: "reject node",
+			proxy: Proxy{Name: "reject-node", Mode: "reject"},
+			wantMode: "reject",
+		},
+		{
+			name: "invalid node mode",
+			proxy: Proxy{Name: "invalid-node", Mode: "global", Type: "socks5", Server: "192.0.2.13", Port: 1080},
+			wantError: true,
+		},
+		{
+			name: "invalid port",
+			proxy: Proxy{Name: "invalid-port", Type: "socks5", Server: "192.0.2.14", Port: 70000},
+			wantError: true,
+		},
+		{
+			name: "invalid source cidr",
+			proxy: Proxy{Name: "invalid-cidr", Type: "socks5", Server: "192.0.2.15", Port: 1080, SourceCIDR: "192.0.2.0/99"},
+			wantError: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			a := &App{}
+			p := tc.proxy
+			got := a.validateProxy(&p)
+			if (got != "") != tc.wantError {
+				t.Fatalf("validateProxy() error = %q, wantError %v", got, tc.wantError)
+			}
+			if !tc.wantError {
+				if p.Mode != tc.wantMode {
+					t.Fatalf("mode = %q, want %q", p.Mode, tc.wantMode)
+				}
+				if p.SourceCIDR != "0.0.0.0/0" {
+					t.Fatalf("default source CIDR = %q, want 0.0.0.0/0", p.SourceCIDR)
+				}
+			}
+		})
+	}
+}
+
+func TestProxyHandlersCreateUpdateDelete(t *testing.T) {
+	store, err := OpenStore(t.TempDir() + "/s5m.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+
+	a := &App{store: store}
+	createBody := `{"name":"node-api","type":"socks5","server":"192.0.2.20","port":1080,"source_cidr":"192.0.2.0/24","enabled":true,"extra":{"username":"alice"}}`
+	createRec := httptest.NewRecorder()
+	a.handleCreateProxy(createRec, httptest.NewRequest(http.MethodPost, "/api/v1/proxies", strings.NewReader(createBody)))
+	if createRec.Code != http.StatusOK {
+		t.Fatalf("create status = %d, body=%s", createRec.Code, createRec.Body.String())
+	}
+
+	proxies, err := store.ListProxies()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(proxies) != 1 || proxies[0].Name != "node-api" || proxies[0].Mode != "proxy" || proxies[0].SourceCIDR != "192.0.2.0/24" {
+		t.Fatalf("created proxy not persisted as expected: %#v", proxies)
+	}
+	if proxies[0].Extra["username"] != "alice" {
+		t.Fatalf("created proxy extra fields not persisted: %#v", proxies[0].Extra)
+	}
+
+	updateBody := `{"name":"node-api-updated","mode":"game","type":"socks5","server":"192.0.2.21","port":1081,"source_cidr":"198.51.100.0/24","enabled":false,"extra":{"username":"bob"}}`
+	updateReq := httptest.NewRequest(http.MethodPut, "/api/v1/proxies/1", strings.NewReader(updateBody))
+	updateReq.SetPathValue("id", "1")
+	updateRec := httptest.NewRecorder()
+	a.handleUpdateProxy(updateRec, updateReq)
+	if updateRec.Code != http.StatusOK {
+		t.Fatalf("update status = %d, body=%s", updateRec.Code, updateRec.Body.String())
+	}
+
+	proxies, err = store.ListProxies()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(proxies) != 1 || proxies[0].Name != "node-api-updated" || proxies[0].Mode != "game" ||
+		proxies[0].Server != "192.0.2.21" || proxies[0].Port != 1081 || proxies[0].Enabled ||
+		proxies[0].Extra["username"] != "bob" {
+		t.Fatalf("updated proxy not persisted as expected: %#v", proxies)
+	}
+
+	deleteReq := httptest.NewRequest(http.MethodDelete, "/api/v1/proxies/1", nil)
+	deleteReq.SetPathValue("id", "1")
+	deleteRec := httptest.NewRecorder()
+	a.handleDeleteProxy(deleteRec, deleteReq)
+	if deleteRec.Code != http.StatusOK {
+		t.Fatalf("delete status = %d, body=%s", deleteRec.Code, deleteRec.Body.String())
+	}
+	proxies, err = store.ListProxies()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(proxies) != 0 {
+		t.Fatalf("deleted proxy remains in storage: %#v", proxies)
+	}
+}
+
+func TestCreateProxyRejectsInvalidInputWithoutPersistence(t *testing.T) {
+	store, err := OpenStore(t.TempDir() + "/s5m.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+
+	a := &App{store: store}
+	body := `{"name":"bad-node","type":"socks5","server":"192.0.2.30","port":70000,"enabled":true}`
+	rec := httptest.NewRecorder()
+	a.handleCreateProxy(rec, httptest.NewRequest(http.MethodPost, "/api/v1/proxies", strings.NewReader(body)))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("invalid create status = %d, want %d; body=%s", rec.Code, http.StatusBadRequest, rec.Body.String())
+	}
+
+	proxies, err := store.ListProxies()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(proxies) != 0 {
+		t.Fatalf("invalid proxy was persisted: %#v", proxies)
+	}
+}
