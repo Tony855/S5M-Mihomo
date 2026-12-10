@@ -686,7 +686,7 @@ const safeCopy = async (text) => {
 
     const restoreBackup = async () => {
       if (!restoreFile.value) return;
-      if (!window.confirm('恢复将替换当前管理员、代理、设置和配置历史。系统会先自动备份当前数据库。确认继续？')) return;
+      if (!window.confirm('恢复将替换当前管理员、代理和设置。系统会先自动备份当前数据库。确认继续？')) return;
       restoreBusy.value = true;
       try {
         const form = new FormData();

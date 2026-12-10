@@ -19,9 +19,8 @@ const maxRestoreUpload = 128 << 20
 var restoreMu sync.Mutex
 
 var requiredBackupColumns = map[string][]string{
-	"users": {"id", "username", "password_hash", "role", "enabled"},
-	"proxies": {"id", "name", "mode", "type", "server", "port", "source_cidr", "config_json", "enabled"},
-	"config_versions": {"id", "version", "sha256", "yaml_text", "status", "created_at"},
+	"users":    {"id", "username", "password_hash", "role", "enabled"},
+	"proxies":  {"id", "name", "mode", "type", "server", "port", "source_cidr", "config_json", "enabled"},
 	"settings": {"key", "value"},
 }
 
@@ -145,8 +144,6 @@ func restoreDatabase(store *Store, backupDir, uploadedPath string) (string, erro
 		"INSERT INTO main.users (id,username,password_hash,role,enabled) SELECT id,username,password_hash,role,enabled FROM restore_db.users",
 		"DELETE FROM main.proxies",
 		"INSERT INTO main.proxies (id,name,mode,type,server,port,source_cidr,config_json,enabled) SELECT id,name,mode,type,server,port,source_cidr,config_json,enabled FROM restore_db.proxies",
-		"DELETE FROM main.config_versions",
-		"INSERT INTO main.config_versions (id,version,sha256,yaml_text,status,created_at) SELECT id,version,sha256,yaml_text,status,created_at FROM restore_db.config_versions",
 		"DELETE FROM main.settings",
 		"INSERT INTO main.settings (key,value) SELECT key,value FROM restore_db.settings",
 	}
@@ -227,7 +224,7 @@ func (a *App) handleRestoreBackup(w http.ResponseWriter, r *http.Request) {
 	}
 	backupPath, err := restoreDatabase(a.store, a.cfg.BackupDir, tmpPath)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "恢复失败，当前数据库未被替换；恢复前备份保存在 "+filepath.Base(backupPath)+"："+err.Error())
+		writeErr(w, http.StatusInternalServerError, "恢复失败；恢复前备份保存在 "+filepath.Base(backupPath)+"："+err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{

@@ -61,3 +61,38 @@ func TestUpdateAndDeleteProxyReportMissingRows(t *testing.T) {
 		t.Fatalf("DeleteProxy error = %v, want sql.ErrNoRows", err)
 	}
 }
+
+func TestOpenStoreRemovesLegacyConfigVersionHistory(t *testing.T) {
+	path := t.TempDir() + "/legacy.db"
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`CREATE TABLE config_versions (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		version INTEGER NOT NULL UNIQUE,
+		sha256 TEXT NOT NULL,
+		yaml_text TEXT NOT NULL,
+		status TEXT NOT NULL,
+		created_at TEXT NOT NULL
+	)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	store, err := OpenStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+
+	var count int
+	if err := store.db.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='config_versions'").Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Fatal("legacy config_versions table was not removed")
+	}
+}
