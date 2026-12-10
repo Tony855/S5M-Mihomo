@@ -353,8 +353,8 @@ func writeAtomicFile(path string, data []byte, mode os.FileMode) error {
 }
 
 func (a *App) validateMihomoCandidate(configDir, candidate string) error {
-	if a.validateConfig != nil {
-		return a.validateConfig(configDir, candidate)
+	if a.cfg.validateConfig != nil {
+		return a.cfg.validateConfig(configDir, candidate)
 	}
 	check := exec.Command("/opt/mihomo/mihomo", "-t", "-d", configDir, "-f", candidate)
 	if output, err := check.CombinedOutput(); err != nil {
@@ -364,8 +364,8 @@ func (a *App) validateMihomoCandidate(configDir, candidate string) error {
 }
 
 func (a *App) reloadPublishedConfig() error {
-	if a.reloadConfig != nil {
-		return a.reloadConfig()
+	if a.cfg.reloadConfig != nil {
+		return a.cfg.reloadConfig()
 	}
 	return a.ReloadMihomo()
 }
