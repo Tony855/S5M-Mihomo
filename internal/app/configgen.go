@@ -352,6 +352,24 @@ func writeAtomicFile(path string, data []byte, mode os.FileMode) error {
 	return d.Sync()
 }
 
+func (a *App) validateMihomoCandidate(configDir, candidate string) error {
+	if a.validateConfig != nil {
+		return a.validateConfig(configDir, candidate)
+	}
+	check := exec.Command("/opt/mihomo/mihomo", "-t", "-d", configDir, "-f", candidate)
+	if output, err := check.CombinedOutput(); err != nil {
+		return fmt.Errorf("Mihomo 配置校验失败: %w; 输出: %s", err, strings.TrimSpace(string(output)))
+	}
+	return nil
+}
+
+func (a *App) reloadPublishedConfig() error {
+	if a.reloadConfig != nil {
+		return a.reloadConfig()
+	}
+	return a.ReloadMihomo()
+}
+
 func (a *App) Publish() (*ConfigVersion, error) {
 	a.configMu.Lock()
 	defer a.configMu.Unlock()
@@ -395,9 +413,8 @@ func (a *App) Publish() (*ConfigVersion, error) {
 		return nil, fmt.Errorf("关闭候选配置失败: %w", err)
 	}
 
-	check := exec.Command("/opt/mihomo/mihomo", "-t", "-d", configDir, "-f", candidate)
-	if output, err := check.CombinedOutput(); err != nil {
-		return nil, fmt.Errorf("Mihomo 候选配置校验失败: %w; 输出: %s", err, strings.TrimSpace(string(output)))
+	if err := a.validateMihomoCandidate(configDir, candidate); err != nil {
+		return nil, fmt.Errorf("Mihomo 候选配置校验失败: %w", err)
 	}
 
 	v, err := a.store.NextVersion()
@@ -440,14 +457,14 @@ func (a *App) Publish() (*ConfigVersion, error) {
 	}
 
 	cv := &ConfigVersion{Version: v, SHA256: sha, Status: "published"}
-	if err := a.ReloadMihomo(); err != nil {
+	if err := a.reloadPublishedConfig(); err != nil {
 		if restoreErr := restoreOld(); restoreErr != nil {
 			cv.Status = "published_reload_failed_restore_failed"
 			_ = a.store.UpdateVersionStatus(v, cv.Status)
 			return cv, fmt.Errorf("新配置重载失败: %v；恢复旧配置失败: %w", err, restoreErr)
 		}
 		if hadOld {
-			if reloadOldErr := a.ReloadMihomo(); reloadOldErr != nil {
+			if reloadOldErr := a.reloadPublishedConfig(); reloadOldErr != nil {
 				cv.Status = "published_reload_failed_old_reload_failed"
 				_ = a.store.UpdateVersionStatus(v, cv.Status)
 				return cv, fmt.Errorf("新配置重载失败: %v；旧配置已恢复文件，但重载旧配置也失败: %w", err, reloadOldErr)
@@ -504,10 +521,8 @@ func (a *App) Rollback(version int) (*ConfigVersion, error) {
 		return nil, fmt.Errorf("关闭回滚候选配置失败: %w", err)
 	}
 
-	check := exec.Command("/opt/mihomo/mihomo", "-t", "-d", configDir, "-f", candidate)
-	if output, err := check.CombinedOutput(); err != nil {
-		return nil, fmt.Errorf("历史配置未通过 Mihomo 校验，未回滚: %w; 输出: %s",
-			err, strings.TrimSpace(string(output)))
+	if err := a.validateMihomoCandidate(configDir, candidate); err != nil {
+		return nil, fmt.Errorf("历史配置未通过 Mihomo 校验，未回滚: %w", err)
 	}
 
 	oldConfig, readErr := os.ReadFile(a.cfg.ConfigPath)
@@ -535,7 +550,7 @@ func (a *App) Rollback(version int) (*ConfigVersion, error) {
 		return cv, fmt.Errorf("原子替换配置失败: %w", err)
 	}
 
-	if err := a.ReloadMihomo(); err != nil {
+	if err := a.reloadPublishedConfig(); err != nil {
 		if !hadOld {
 			_ = os.Remove(a.cfg.ConfigPath)
 			cv.Status = "rollback_failed_no_previous_config"
@@ -549,7 +564,7 @@ func (a *App) Rollback(version int) (*ConfigVersion, error) {
 			return cv, fmt.Errorf("历史配置重载失败: %v；恢复原配置失败: %w", err, restoreErr)
 		}
 
-		if reloadErr := a.ReloadMihomo(); reloadErr != nil {
+		if reloadErr := a.reloadPublishedConfig(); reloadErr != nil {
 			cv.Status = "rollback_failed_old_reload_failed"
 			_ = a.store.UpdateVersionStatus(version, cv.Status)
 			return cv, fmt.Errorf("历史配置重载失败: %v；原配置文件已恢复，但重新加载也失败: %w", err, reloadErr)
