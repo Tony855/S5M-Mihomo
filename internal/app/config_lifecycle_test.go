@@ -116,8 +116,13 @@ func TestPublishReloadFailureRestoresAndReloadsPreviousConfig(t *testing.T) {
 }
 
 func TestPublishReportsVersionStatusPersistenceFailure(t *testing.T) {
+	calls := 0
 	app, store, configPath := newConfigLifecycleTestApp(t, nil, func() error {
-		return errors.New("reload failed")
+		calls++
+		if calls == 1 {
+			return errors.New("reload failed")
+		}
+		return nil
 	})
 	const oldConfig = "mixed-port: 7891\n"
 	writeLifecycleConfig(t, configPath, oldConfig)
