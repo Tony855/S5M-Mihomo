@@ -297,35 +297,19 @@ func (a *App) handlePreview(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]string{"yaml": yml})
 }
 func (a *App) handlePublish(w http.ResponseWriter, r *http.Request) {
-	cv, err := a.Publish()
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "message": err.Error(), "version": cv})
+	if _, err := a.Publish(); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "message": err.Error()})
 		return
 	}
-	writeJSON(w, 200, map[string]any{"ok": true, "message": "发布成功", "version": cv})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": "发布成功"})
 }
+
 func (a *App) handleVersions(w http.ResponseWriter, r *http.Request) {
-	list, err := a.store.ListVersions(30)
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "读取配置版本失败")
-		return
-	}
-	writeJSON(w, http.StatusOK, list)
+	writeErr(w, http.StatusGone, "配置版本历史功能已移除")
 }
+
 func (a *App) handleRollback(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		Version int `json:"version"`
-	}
-	if err := decode(r, &in); err != nil || in.Version <= 0 {
-		writeErr(w, http.StatusBadRequest, "无效")
-		return
-	}
-	cv, err := a.Rollback(in.Version)
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "message": err.Error(), "version": cv})
-		return
-	}
-	writeJSON(w, 200, map[string]any{"ok": true, "message": "回滚成功", "version": cv})
+	writeErr(w, http.StatusGone, "配置回滚功能已移除")
 }
 func (a *App) handleOverview(w http.ResponseWriter, r *http.Request) {
 	list, err := a.store.ListProxies()
