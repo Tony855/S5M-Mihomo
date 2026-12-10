@@ -243,3 +243,46 @@ func TestBuildConfigRejectsReservedDNSEgressGroupName(t *testing.T) {
 		t.Fatal("proxy names colliding with the reserved DNS egress group must be rejected")
 	}
 }
+
+
+func TestValidateMihomoCandidateUsesInjectedValidator(t *testing.T) {
+	a := &App{validateConfig: func(configDir, candidate string) error {
+		if configDir != "/tmp/s5m-config" || candidate != "/tmp/s5m-config/candidate.yaml" {
+			t.Fatalf("unexpected validator arguments: %q %q", configDir, candidate)
+		}
+		return nil
+	}}
+	if err := a.validateMihomoCandidate("/tmp/s5m-config", "/tmp/s5m-config/candidate.yaml"); err != nil {
+		t.Fatalf("injected validator should accept candidate: %v", err)
+	}
+}
+
+func TestValidateMihomoCandidatePropagatesInjectedFailure(t *testing.T) {
+	want := os.ErrPermission
+	a := &App{validateConfig: func(string, string) error { return want }}
+	if err := a.validateMihomoCandidate("/tmp", "/tmp/candidate.yaml"); err != want {
+		t.Fatalf("expected injected validation error %v, got %v", want, err)
+	}
+}
+
+func TestReloadPublishedConfigUsesInjectedReloader(t *testing.T) {
+	called := false
+	a := &App{reloadConfig: func() error {
+		called = true
+		return nil
+	}}
+	if err := a.reloadPublishedConfig(); err != nil {
+		t.Fatalf("injected reload should succeed: %v", err)
+	}
+	if !called {
+		t.Fatal("injected reload was not called")
+	}
+}
+
+func TestReloadPublishedConfigPropagatesInjectedFailure(t *testing.T) {
+	want := os.ErrClosed
+	a := &App{reloadConfig: func() error { return want }}
+	if err := a.reloadPublishedConfig(); err != want {
+		t.Fatalf("expected injected reload error %v, got %v", want, err)
+	}
+}
