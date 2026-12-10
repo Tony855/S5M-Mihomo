@@ -131,9 +131,15 @@ CREATE INDEX IF NOT EXISTS idx_cv_version ON config_versions(version DESC);
 			return fmt.Errorf("remove legacy proxy machine_code column: %w", err)
 		}
 	}
-	if _, err := s.db.Exec(`DROP TABLE IF EXISTS node_configs`); err != nil { return err }
-	if _, err := s.db.Exec(`DROP TABLE IF EXISTS instances`); err != nil { return err }
-	if _, err := s.db.Exec(`DELETE FROM settings WHERE key='agent_token' OR key LIKE 'agent_%'`); err != nil { return err }
+	if _, err := s.db.Exec(`DROP TABLE IF EXISTS node_configs`); err != nil {
+		return err
+	}
+	if _, err := s.db.Exec(`DROP TABLE IF EXISTS instances`); err != nil {
+		return err
+	}
+	if _, err := s.db.Exec(`DELETE FROM settings WHERE key='agent_token' OR key LIKE 'agent_%'`); err != nil {
+		return err
+	}
 	return nil
 
 }
