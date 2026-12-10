@@ -286,7 +286,6 @@ func TestReloadPublishedConfigPropagatesInjectedFailure(t *testing.T) {
 	}
 }
 
-
 func TestParseCustomDNSUpstreamsAcceptsDoHAndDoT(t *testing.T) {
 	got, err := parseCustomDNSUpstreams("https://dns.example/dns-query\ntls://1.1.1.1")
 	if err != nil {
