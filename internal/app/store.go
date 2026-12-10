@@ -226,10 +226,6 @@ func (s *Store) UpdatePassword(id int64, hash string) error {
 	return err
 }
 
-
-
-
-
 func (s *Store) ListProxies() ([]Proxy, error) {
 	rows, err := s.db.Query(`SELECT id,name,mode,type,server,port,source_cidr,config_json,enabled FROM proxies ORDER BY id`)
 	if err != nil {
@@ -365,7 +361,3 @@ func (s *Store) DeleteSettings(keys []string) error {
 	}
 	return tx.Commit()
 }
-
-
-
-
