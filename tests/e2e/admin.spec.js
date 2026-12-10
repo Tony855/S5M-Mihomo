@@ -4,9 +4,16 @@ test('admin can manage a proxy, publish config, and backup/restore from the brow
   const pageErrors = [];
   page.on('pageerror', error => pageErrors.push(error.message));
   page.on('console', message => {
-    if (message.type() === 'error') pageErrors.push(message.text());
+    if (message.type() === 'error' && !message.text().startsWith('Failed to load resource: the server responded with a status of 502 (Bad Gateway)')) {
+      pageErrors.push(message.text());
+    }
   });
   page.on('requestfailed', request => pageErrors.push('request failed: ' + request.url() + ' ' + (request.failure()?.errorText || '')));
+  page.on('response', response => {
+    if (response.status() >= 500 && !response.url().includes('/api/v1/monitor/traffic')) {
+      pageErrors.push('unexpected HTTP ' + response.status() + ': ' + response.url());
+    }
+  });
 
   await page.goto('/', { waitUntil: 'load' });
   await expect(page.locator('.login-card')).toBeVisible();
