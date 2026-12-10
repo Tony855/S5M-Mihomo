@@ -338,32 +338,51 @@ func (a *App) handleOverview(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// 先获取内核状态；内核异常时仍返回仪表盘数据。
+	// Kernel status and proxy inventory remain available even when monitoring fails.
 	mihomo := a.MihomoInfo()
+	var downloadTotal *uint64
+	var uploadTotal *uint64
+	var connections *[]any
+	monitorError := ""
 
-	var downloadTotal uint64
-	var uploadTotal uint64
-	var connections []any
-
-	resp, monitorErr := a.mihomoReq(http.MethodGet, "/connections", nil)
-	if monitorErr == nil {
+	resp, err := a.mihomoReq(http.MethodGet, "/connections", nil)
+	if err != nil {
+		monitorError = "Mihomo 流量监控暂时不可用"
+	} else {
 		defer resp.Body.Close()
-		if resp.StatusCode < 300 {
-			var data struct {
-				DownloadTotal uint64 `json:"downloadTotal"`
-				UploadTotal   uint64 `json:"uploadTotal"`
-				Connections   []any  `json:"connections"`
-			}
-			if json.NewDecoder(resp.Body).Decode(&data) == nil {
-				downloadTotal = data.DownloadTotal
-				uploadTotal = data.UploadTotal
-				connections = data.Connections
+		if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+			monitorError = fmt.Sprintf("Mihomo connections API 返回 HTTP %d", resp.StatusCode)
+		} else {
+			raw, readErr := io.ReadAll(io.LimitReader(resp.Body, (1<<20)+1))
+			if readErr != nil {
+				monitorError = "读取 Mihomo 流量监控响应失败"
+			} else if len(raw) > 1<<20 {
+				monitorError = "Mihomo 流量监控响应超过 1 MiB 限制"
+			} else {
+				var data struct {
+					DownloadTotal *uint64 `json:"downloadTotal"`
+					UploadTotal   *uint64 `json:"uploadTotal"`
+					Connections   *[]any  `json:"connections"`
+				}
+				dec := json.NewDecoder(bytes.NewReader(raw))
+				if decodeErr := dec.Decode(&data); decodeErr != nil {
+					monitorError = "Mihomo 流量监控返回无效 JSON"
+				} else if data.DownloadTotal == nil || data.UploadTotal == nil || data.Connections == nil {
+					monitorError = "Mihomo 流量监控响应缺少必要字段"
+				} else if trailingErr := dec.Decode(new(any)); trailingErr != io.EOF {
+					monitorError = "Mihomo 流量监控响应包含多余 JSON 数据"
+				} else {
+					downloadTotal = data.DownloadTotal
+					uploadTotal = data.UploadTotal
+					connections = data.Connections
+				}
 			}
 		}
 	}
 
-	if connections == nil {
-		connections = []any{}
+	if connections == nil && monitorError == "" {
+		empty := []any{}
+		connections = &empty
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -375,6 +394,7 @@ func (a *App) handleOverview(w http.ResponseWriter, r *http.Request) {
 		"downloadTotal": downloadTotal,
 		"uploadTotal":   uploadTotal,
 		"connections":   connections,
+		"monitor_error": monitorError,
 	})
 }
 
