@@ -119,9 +119,9 @@ Record the sanitized custom upstream scheme/host (omit credentials and query str
 
 Do not disable or replace the bootstrap DoT IP resolvers as part of this test. They are deliberately retained to resolve DoH hostnames without introducing a plaintext bootstrap dependency.
 
-## 6. Upgrade, rollback, and evidence
+## 6. Upgrade and evidence
 
-For an upgrade test, take and verify a restorable backup of the complete data volume first. Test migration using a copy of the existing root-owned volume, not the only production copy. Verify admin login, proxy inventory, config history, backup creation, restore, rollback, and restart after migration.
+For an upgrade test, take and verify a restorable backup of the complete data volume first. Test migration using a copy of the existing root-owned volume, not the only production copy. Verify admin login, proxy inventory, configuration generation and publish, backup creation, restore, and restart after migration. Confirm that legacy configuration-history data is removed and the history/rollback API endpoints return HTTP 404.
 
 Acceptance report must label each result as one of:
 
