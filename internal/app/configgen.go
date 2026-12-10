@@ -173,7 +173,7 @@ func buildConfigFromProxies(proxies []Proxy, secret string) (string, error) {
 func parseCustomDNSUpstreams(raw string) ([]string, error) {
 	var servers []string
 	seen := make(map[string]bool)
-	for _, line := range strings.FieldsFunc(raw, func(r rune) bool { return r == '\\n' || r == ',' || r == ';' }) {
+	for _, line := range strings.FieldsFunc(raw, func(r rune) bool { return r == '\n' || r == ',' || r == ';' }) {
 		server := strings.TrimSpace(line)
 		if server == "" { continue }
 		if len(servers) >= 8 { return nil, fmt.Errorf("自定义上游 DNS 最多允许 8 个") }
@@ -184,7 +184,8 @@ func parseCustomDNSUpstreams(raw string) ([]string, error) {
 		}
 		if u.Scheme == "tls" && u.Path != "" { return nil, fmt.Errorf("DoT 地址不能包含路径：%q", server) }
 		if u.Scheme == "https" && u.Path == "" { u.Path = "/dns-query"; server = u.String() }
-		server += "#S5M_DNS_EGRESS"\n\t\tif !seen[server] { seen[server] = true; servers = append(servers, server) }
+		server += "#S5M_DNS_EGRESS"
+		if !seen[server] { seen[server] = true; servers = append(servers, server) }
 	}
 	return servers, nil
 }
@@ -339,8 +340,8 @@ func buildConfigFromProxiesWithDNS(proxies []Proxy, secret, customDNS string) (s
 	fallbackYAML, err := yaml.Marshal(fallbackServers)
 	if err != nil { return "", err }
 	out := strings.Replace(baseTemplate, "__S5M_MIHOMO_SECRET__", secret, 1)
-	out = strings.Replace(out, "__DNS_NAMESERVERS__", "\\n"+indent(string(dnsYAML), "        "), 1)
-	out = strings.Replace(out, "__DNS_FALLBACK__", "\\n"+indent(string(fallbackYAML), "        "), 1)
+	out = strings.Replace(out, "__DNS_NAMESERVERS__", "\n"+indent(string(dnsYAML), "        "), 1)
+	out = strings.Replace(out, "__DNS_FALLBACK__", "\n"+indent(string(fallbackYAML), "        "), 1)
 	out = strings.Replace(out, "__PROXIES__", proxiesYAML, 1)
 	out = strings.Replace(out, "__PROXY_GROUPS__", proxyGroupsYAML, 1)
 	out = strings.Replace(out, "__RULES__", rulesYAML, 1)
