@@ -14,13 +14,13 @@ func TestUpdateSettingsRejectsInternalSecretsWithoutPartialWrites(t *testing.T) 
 	}
 	defer store.db.Close()
 
-	if err := store.UpdateSettings(map[string]string{"theme": "dark", "jwt_secret": "original-jwt", "mihomo_secret_controller": "original-mihomo", "sub_token": "original-sub"}); err != nil {
+	if err := store.UpdateSettings(map[string]string{"tun_enable": "true", "jwt_secret": "original-jwt", "mihomo_secret_controller": "original-mihomo", "sub_token": "original-sub"}); err != nil {
 		t.Fatal(err)
 	}
 	a := &App{store: store}
 
 	req := httptest.NewRequest(http.MethodPut, "/api/v1/settings",
-		strings.NewReader(`{"theme":"light","jwt_secret":"attacker-jwt"}`))
+		strings.NewReader(`{"tun_enable":"false","jwt_secret":"attacker-jwt"}`))
 	rec := httptest.NewRecorder()
 	a.handleUpdateSettings(rec, req)
 	if rec.Code != http.StatusBadRequest {
@@ -31,8 +31,8 @@ func TestUpdateSettingsRejectsInternalSecretsWithoutPartialWrites(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if settings["theme"] != "dark" {
-		t.Fatalf("rejected mixed request partially changed public setting: theme=%q", settings["theme"])
+	if settings["tun_enable"] != "true" {
+		t.Fatalf("rejected mixed request partially changed public setting: tun_enable=%q", settings["tun_enable"])
 	}
 	if settings["jwt_secret"] != "original-jwt" || settings["mihomo_secret_controller"] != "original-mihomo" || settings["sub_token"] != "original-sub" {
 		t.Fatalf("rejected request changed internal secrets: %#v", settings)
@@ -48,7 +48,7 @@ func TestUpdateSettingsAcceptsPublicSettings(t *testing.T) {
 	a := &App{store: store}
 
 	req := httptest.NewRequest(http.MethodPut, "/api/v1/settings",
-		strings.NewReader(`{"theme":"dark","tun_enable":"false"}`))
+		strings.NewReader(`{"tun_enable":"false"}`))
 	rec := httptest.NewRecorder()
 	a.handleUpdateSettings(rec, req)
 	if rec.Code != http.StatusOK {
@@ -59,7 +59,7 @@ func TestUpdateSettingsAcceptsPublicSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if settings["theme"] != "dark" || settings["tun_enable"] != "false" {
+	if settings["tun_enable"] != "false" {
 		t.Fatalf("public settings were not persisted: %#v", settings)
 	}
 }
@@ -93,5 +93,30 @@ func TestUpdateSettingsValidatesCustomDNSBeforePersisting(t *testing.T) {
 	a.handleUpdateSettings(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("valid encrypted DNS settings rejected: status=%d body=%s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestUpdateSettingsRejectsUnknownKeysWithoutPartialWrites(t *testing.T) {
+	store, err := OpenStore(t.TempDir() + "/settings.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+	if err := store.UpdateSettings(map[string]string{"tun_enable": "true"}); err != nil {
+		t.Fatal(err)
+	}
+	a := &App{store: store}
+	req := httptest.NewRequest(http.MethodPut, "/api/v1/settings", strings.NewReader(`{"tun_enable":"false","theme":"dark"}`))
+	rec := httptest.NewRecorder()
+	a.handleUpdateSettings(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	settings, err := store.GetSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settings["tun_enable"] != "true" {
+		t.Fatalf("rejected request partially wrote settings: %#v", settings)
 	}
 }

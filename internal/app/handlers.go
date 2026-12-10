@@ -139,6 +139,15 @@ func isInternalSettingKey(key string) bool {
 	return strings.HasPrefix(key, "mihomo_secret_") || key == "jwt_secret" || key == "sub_token"
 }
 
+func isPublicSettingKey(key string) bool {
+	switch key {
+	case "tun_enable", "custom_dns_upstreams":
+		return true
+	default:
+		return false
+	}
+}
+
 func (a *App) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 	settings, err := a.store.GetSettings()
 	if err != nil {
@@ -149,7 +158,7 @@ func (a *App) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 	// generic settings endpoint. The local Mihomo API secret is never exposed through this endpoint.
 	publicSettings := make(map[string]string, len(settings))
 	for key, value := range settings {
-		if !isInternalSettingKey(key) {
+		if isPublicSettingKey(key) {
 			publicSettings[key] = value
 		}
 	}
@@ -165,6 +174,10 @@ func (a *App) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	for key, value := range in {
 		if isInternalSettingKey(key) {
 			writeErr(w, http.StatusBadRequest, "禁止通过通用设置接口修改内部密钥字段")
+			return
+		}
+		if !isPublicSettingKey(key) {
+			writeErr(w, http.StatusBadRequest, "不支持的设置项")
 			return
 		}
 		if key == "custom_dns_upstreams" {

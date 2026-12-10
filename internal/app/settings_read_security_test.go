@@ -15,7 +15,7 @@ func TestGetSettingsRedactsInternalSecrets(t *testing.T) {
 	}
 	defer store.db.Close()
 
-	public := map[string]string{"theme": "dark", "tun_enable": "false"}
+	public := map[string]string{"tun_enable": "false", "custom_dns_upstreams": "https://dns.example/dns-query"}
 	secrets := map[string]string{
 		"jwt_secret":               "jwt-value-must-not-leak",
 		"mihomo_secret_controller": "mihomo-value-must-not-leak",
@@ -25,6 +25,7 @@ func TestGetSettingsRedactsInternalSecrets(t *testing.T) {
 	for key, value := range public {
 		all[key] = value
 	}
+	all["theme"] = "legacy-unknown-setting"
 	for key, value := range secrets {
 		all[key] = value
 	}
@@ -48,6 +49,9 @@ func TestGetSettingsRedactsInternalSecrets(t *testing.T) {
 		if got[key] != value {
 			t.Fatalf("public setting %q = %q, want %q", key, got[key], value)
 		}
+	}
+	if _, exists := got["theme"]; exists {
+		t.Error("unknown legacy setting must not be exposed")
 	}
 	for key, value := range secrets {
 		if _, exists := got[key]; exists {
