@@ -67,7 +67,9 @@ func TestUpdateSettingsAcceptsPublicSettings(t *testing.T) {
 
 func TestUpdateSettingsValidatesCustomDNSBeforePersisting(t *testing.T) {
 	store, err := OpenStore(t.TempDir() + "/settings.db")
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer store.db.Close()
 	a := &App{store: store}
 
@@ -79,7 +81,9 @@ func TestUpdateSettingsValidatesCustomDNSBeforePersisting(t *testing.T) {
 		t.Fatalf("status = %d, want %d; body=%s", rec.Code, http.StatusBadRequest, rec.Body.String())
 	}
 	settings, err := store.GetSettings()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, exists := settings["custom_dns_upstreams"]; exists {
 		t.Fatal("invalid custom DNS value must not be persisted")
 	}
