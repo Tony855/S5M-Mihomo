@@ -162,10 +162,16 @@ func (a *App) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "参数错误")
 		return
 	}
-	for key := range in {
+	for key, value := range in {
 		if isInternalSettingKey(key) {
 			writeErr(w, http.StatusBadRequest, "禁止通过通用设置接口修改内部密钥字段")
 			return
+		}
+		if key == "custom_dns_upstreams" {
+			if _, err := parseCustomDNSUpstreams(value); err != nil {
+				writeErr(w, http.StatusBadRequest, err.Error())
+				return
+			}
 		}
 	}
 	if err := a.store.UpdateSettings(in); err != nil {
