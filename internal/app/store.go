@@ -4,10 +4,10 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	_ "modernc.org/sqlite"
 	"os"
 	"path/filepath"
 	"time"
-	_ "modernc.org/sqlite"
 )
 
 type Store struct{ db *sql.DB }
