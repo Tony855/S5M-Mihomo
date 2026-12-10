@@ -114,7 +114,7 @@ func TestPublishReloadFailureWithoutPreviousConfigRemovesCandidate(t *testing.T)
 }
 
 func TestPublishDoesNotPersistConfigHistoryOrYAMLSnapshots(t *testing.T) {
-	app, store, configPath := newConfigLifecycleTestApp(t, nil, func() error { return nil })
+	app, _, configPath := newConfigLifecycleTestApp(t, nil, func() error { return nil })
 	if err := app.Publish(); err != nil {
 		t.Fatalf("Publish() failed: %v", err)
 	}
