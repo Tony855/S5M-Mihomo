@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -14,21 +15,18 @@ func TestGetSettingsRedactsInternalSecrets(t *testing.T) {
 	}
 	defer store.db.Close()
 
-	wantPublic := map[string]string{
-		"theme": "dark",
-		"tun_enable": "false",
-	}
+	public := map[string]string{"theme": "dark", "tun_enable": "false"}
 	secrets := map[string]string{
 		"jwt_secret": "jwt-value-must-not-leak",
 		"mihomo_secret_controller": "mihomo-value-must-not-leak",
 		"sub_token": "subscription-value-must-not-leak",
 	}
-	all := make(map[string]string, len(wantPublic)+len(secrets))
-	for k, v := range wantPublic {
-		all[k] = v
+	all := make(map[string]string, len(public)+len(secrets))
+	for key, value := range public {
+		all[key] = value
 	}
-	for k, v := range secrets {
-		all[k] = v
+	for key, value := range secrets {
+		all[key] = value
 	}
 	if err := store.UpdateSettings(all); err != nil {
 		t.Fatal(err)
@@ -46,32 +44,17 @@ func TestGetSettingsRedactsInternalSecrets(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatalf("decode response: %v", err)
 	}
-	for key, value := range wantPublic {
+	for key, value := range public {
 		if got[key] != value {
 			t.Fatalf("public setting %q = %q, want %q", key, got[key], value)
 		}
 	}
-	for key := range secrets {
+	for key, value := range secrets {
 		if _, exists := got[key]; exists {
-			t.Fatalf("internal secret key %q leaked in response", key)
+			t.Errorf("internal secret key %q leaked in response", key)
+		}
+		if strings.Contains(rec.Body.String(), value) {
+			t.Errorf("internal secret value for %q leaked in response", key)
 		}
 	}
-	for _, value := range secrets {
-		if string(rec.Body.Bytes()) == value || containsString(rec.Body.String(), value) {
-			t.Fatal("internal secret value leaked in response")
-		}
-	}
-}
-
-func containsString(haystack, needle string) bool {
-	return len(needle) > 0 && len(haystack) >= len(needle) &&
-		// Keep this helper local to the test without importing strings.
-		func() bool {
-			for i := 0; i+len(needle) <= len(haystack); i++ {
-				if haystack[i:i+len(needle)] == needle {
-					return true
-				}
-			}
-			return false
-		}()
 }
