@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"time"
 	_ "modernc.org/sqlite"
 )
 
@@ -30,14 +29,6 @@ type Proxy struct {
 	SourceCIDR  string         `json:"source_cidr"`
 	Extra       map[string]any `json:"extra"`
 	Enabled     bool           `json:"enabled"`
-}
-
-type ConfigVersion struct {
-	ID        int64  `json:"id"`
-	Version   int    `json:"version"`
-	SHA256    string `json:"sha256"`
-	Status    string `json:"status"`
-	CreatedAt string `json:"created_at"`
 }
 
 func b2i(b bool) int {
@@ -103,30 +94,22 @@ CREATE TABLE IF NOT EXISTS proxies(
  config_json TEXT NOT NULL DEFAULT '{}',
  enabled INTEGER NOT NULL DEFAULT 1
 );
-CREATE TABLE IF NOT EXISTS config_versions(
- id INTEGER PRIMARY KEY AUTOINCREMENT,
- version INTEGER NOT NULL UNIQUE,
- sha256 TEXT NOT NULL,
- yaml_text TEXT NOT NULL,
- status TEXT NOT NULL,
- created_at TEXT NOT NULL
-);
 CREATE TABLE IF NOT EXISTS settings(
  key TEXT PRIMARY KEY,
  value TEXT NOT NULL
 );
-CREATE INDEX IF NOT EXISTS idx_cv_version ON config_versions(version DESC);
 `
 	_, err := s.db.Exec(schema)
 	if err != nil {
 		return err
 	}
-	// Remove obsolete Agent-only data while preserving local proxy inventory and admin accounts.
+	// Remove obsolete Agent-only data and configuration history while preserving core data.
 	var machineCodeColumn int
 	if err := s.db.QueryRow("SELECT count(*) FROM pragma_table_info('proxies') WHERE name='machine_code'").Scan(&machineCodeColumn); err != nil { return err }
 	if machineCodeColumn > 0 { if _, err := s.db.Exec("ALTER TABLE proxies DROP COLUMN machine_code"); err != nil { return fmt.Errorf("remove legacy proxy machine_code column: %w", err) } }
 	if _, err := s.db.Exec(`DROP TABLE IF EXISTS node_configs`); err != nil { return err }
 	if _, err := s.db.Exec(`DROP TABLE IF EXISTS instances`); err != nil { return err }
+	if _, err := s.db.Exec(`DROP TABLE IF EXISTS config_versions`); err != nil { return fmt.Errorf("remove obsolete config history: %w", err) }
 	if _, err := s.db.Exec(`DELETE FROM settings WHERE key='agent_token' OR key LIKE 'agent_%'`); err != nil { return err }
 	return nil
 
@@ -257,51 +240,6 @@ func (s *Store) UpdateProxy(p *Proxy) error {
 func (s *Store) DeleteProxy(id int64) error {
 	_, err := s.db.Exec(`DELETE FROM proxies WHERE id=?`, id)
 	return err
-}
-
-func (s *Store) NextVersion() (int, error) {
-	var v int
-	err := s.db.QueryRow(`SELECT COALESCE(MAX(version),0)+1 FROM config_versions`).Scan(&v)
-	return v, err
-}
-
-func (s *Store) InsertVersion(v int, sha, yml, status string) error {
-	_, err := s.db.Exec(`INSERT INTO config_versions(version,sha256,yaml_text,status,created_at) VALUES(?,?,?,?,?)`, v, sha, yml, status, time.Now().Format(time.RFC3339))
-	return err
-}
-
-func (s *Store) UpdateVersionStatus(version int, status string) error {
-	_, err := s.db.Exec(
-		`UPDATE config_versions SET status=? WHERE version=?`,
-		status, version,
-	)
-	if err != nil {
-		return err
-	}
-	return nil
-}
-
-func (s *Store) ListVersions(limit int) ([]ConfigVersion, error) {
-	rows, err := s.db.Query(`SELECT id,version,sha256,status,created_at FROM config_versions ORDER BY version DESC LIMIT ?`, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []ConfigVersion
-	for rows.Next() {
-		var v ConfigVersion
-		if err := rows.Scan(&v.ID, &v.Version, &v.SHA256, &v.Status, &v.CreatedAt); err != nil {
-			return nil, err
-		}
-		out = append(out, v)
-	}
-	return out, nil
-}
-
-func (s *Store) VersionYAML(version int) (string, error) {
-	var y string
-	err := s.db.QueryRow(`SELECT yaml_text FROM config_versions WHERE version=?`, version).Scan(&y)
-	return y, err
 }
 
 func (s *Store) DeleteSettings(keys []string) error {
