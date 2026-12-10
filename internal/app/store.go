@@ -4,10 +4,11 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	_ "modernc.org/sqlite"
 	"os"
 	"path/filepath"
 	"time"
+
+	_ "modernc.org/sqlite"
 )
 
 type Store struct{ db *sql.DB }
@@ -21,15 +22,15 @@ type User struct {
 }
 
 type Proxy struct {
-	ID          int64          `json:"id"`
-	Name        string         `json:"name"`
-	Mode        string         `json:"mode"`
-	Type        string         `json:"type"`
-	Server      string         `json:"server"`
-	Port        int            `json:"port"`
-	SourceCIDR  string         `json:"source_cidr"`
-	Extra       map[string]any `json:"extra"`
-	Enabled     bool           `json:"enabled"`
+	ID         int64          `json:"id"`
+	Name       string         `json:"name"`
+	Mode       string         `json:"mode"`
+	Type       string         `json:"type"`
+	Server     string         `json:"server"`
+	Port       int            `json:"port"`
+	SourceCIDR string         `json:"source_cidr"`
+	Extra      map[string]any `json:"extra"`
+	Enabled    bool           `json:"enabled"`
 }
 
 type ConfigVersion struct {
@@ -141,7 +142,6 @@ CREATE INDEX IF NOT EXISTS idx_cv_version ON config_versions(version DESC);
 		return err
 	}
 	return nil
-
 }
 
 func (s *Store) GetSettings() (map[string]string, error) {
@@ -225,8 +225,6 @@ func (s *Store) UpdatePassword(id int64, hash string) error {
 	_, err := s.db.Exec(`UPDATE users SET password_hash=? WHERE id=?`, hash, id)
 	return err
 }
-
-
 
 
 
