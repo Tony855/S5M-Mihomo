@@ -83,16 +83,22 @@ func (a *App) MihomoInfo() map[string]any {
 		return out
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode >= 300 {
-		out["error"] = fmt.Sprintf("HTTP %d", resp.StatusCode)
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		out["error"] = fmt.Sprintf("HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(raw)))
 		return out
 	}
 	var v map[string]any
-	err = json.NewDecoder(resp.Body).Decode(&v)
-	version, ok := v["version"].(string)
-	if err == nil && ok && strings.TrimSpace(version) != "" {
-		out["online"] = true
-		out["version"] = v
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&v); err != nil {
+		out["error"] = fmt.Sprintf("invalid version document: %v", err)
+		return out
 	}
+	version, ok := v["version"].(string)
+	if !ok || strings.TrimSpace(version) == "" {
+		out["error"] = "version document has no valid version"
+		return out
+	}
+	out["online"] = true
+	out["version"] = v
 	return out
 }
