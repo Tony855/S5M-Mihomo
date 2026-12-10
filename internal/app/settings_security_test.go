@@ -64,7 +64,6 @@ func TestUpdateSettingsAcceptsPublicSettings(t *testing.T) {
 	}
 }
 
-
 func TestUpdateSettingsValidatesCustomDNSBeforePersisting(t *testing.T) {
 	store, err := OpenStore(t.TempDir() + "/settings.db")
 	if err != nil {
