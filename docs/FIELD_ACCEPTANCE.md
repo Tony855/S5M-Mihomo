@@ -97,7 +97,29 @@ After storage passes, use a disposable router or maintenance window to verify:
 
 Save RouterOS version, model, storage medium, exact sanitized VETH/NAT/filter configuration, rule counters, and client-side DNS/proxy test results. RouterOS rule examples in `docs/ROUTEROS_CONTAINER.md` are templates, not a complete firewall policy.
 
-## 5. Upgrade, rollback, and evidence
+## 5. Custom encrypted upstream DNS
+
+Run this against a disposable Linux Docker deployment with at least one enabled proxy node. The feature accepts HTTPS DoH and TLS DoT upstreams only; do not use plaintext UDP/TCP DNS endpoints.
+
+In the authenticated management UI:
+
+1. Open configuration management and enter one or two upstreams, one per line. Example:
+   `https://dns.google/dns-query`
+   `tls://1.1.1.1`
+2. Save the settings, then use **Verify and Apply** to publish the generated configuration.
+3. Confirm the generated Mihomo configuration places each configured upstream in both `nameserver` and `fallback`, tagged to the `S5M_DNS_EGRESS` proxy group. Confirm no custom upstream is emitted as a direct/plaintext resolver.
+4. From a test client, query the published DNS listener over both UDP and TCP:
+   `dig @127.0.0.1 -p 5353 example.com`
+   `dig +tcp @127.0.0.1 -p 5353 example.com`
+   Use the host address/port actually published by the test deployment; the examples assume a local forwarded port.
+5. Verify the DNS egress group has a usable selected proxy and requests resolve. Then, on the disposable test instance only, make all DNS egress proxy members unavailable and repeat the queries. They must fail rather than silently fall back to DIRECT or plaintext DNS.
+6. Clear the custom upstream field, save, publish again, and confirm the documented built-in encrypted upstream defaults are restored.
+
+Record the sanitized custom upstream scheme/host (omit credentials and query strings), generated resolver/group excerpts, client query results, selected proxy state, and relevant logs. A successful config save or YAML parse alone does not prove upstream reachability or fail-closed runtime behavior.
+
+Do not disable or replace the bootstrap DoT IP resolvers as part of this test. They are deliberately retained to resolve DoH hostnames without introducing a plaintext bootstrap dependency.
+
+## 6. Upgrade, rollback, and evidence
 
 For an upgrade test, take and verify a restorable backup of the complete data volume first. Test migration using a copy of the existing root-owned volume, not the only production copy. Verify admin login, proxy inventory, config history, backup creation, restore, rollback, and restart after migration.
 
