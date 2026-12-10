@@ -310,20 +310,13 @@ func (a *App) handlePreview(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]string{"yaml": yml})
 }
 func (a *App) handlePublish(w http.ResponseWriter, r *http.Request) {
-	if _, err := a.Publish(); err != nil {
+	if err := a.Publish(); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "message": err.Error()})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": "发布成功"})
 }
 
-func (a *App) handleVersions(w http.ResponseWriter, r *http.Request) {
-	writeErr(w, http.StatusGone, "配置版本历史功能已移除")
-}
-
-func (a *App) handleRollback(w http.ResponseWriter, r *http.Request) {
-	writeErr(w, http.StatusGone, "配置回滚功能已移除")
-}
 func (a *App) handleOverview(w http.ResponseWriter, r *http.Request) {
 	list, err := a.store.ListProxies()
 	if err != nil {
