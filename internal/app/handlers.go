@@ -2,6 +2,8 @@ package app
 
 import (
 	"bytes"
+	"database/sql"
+	"errors"
 	"crypto/subtle"
 	"encoding/json"
 	"fmt"
@@ -279,7 +281,11 @@ func (a *App) handleUpdateProxy(w http.ResponseWriter, r *http.Request) {
 		p.Extra = map[string]any{}
 	}
 	if err := a.store.UpdateProxy(&p); err != nil {
-		writeErr(w, 409, err.Error())
+		if errors.Is(err, sql.ErrNoRows) {
+			writeErr(w, http.StatusNotFound, "代理不存在")
+			return
+		}
+		writeErr(w, http.StatusConflict, err.Error())
 		return
 	}
 	writeJSON(w, 200, p)
@@ -294,6 +300,10 @@ func (a *App) handleDeleteProxy(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := a.store.DeleteProxy(id); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			writeErr(w, http.StatusNotFound, "代理不存在")
+			return
+		}
 		writeErr(w, http.StatusInternalServerError, "删除代理失败")
 		return
 	}
