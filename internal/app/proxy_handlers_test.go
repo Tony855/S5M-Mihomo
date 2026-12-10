@@ -16,42 +16,54 @@ func TestValidateProxyModesAndDefaults(t *testing.T) {
 	}{
 		{
 			name: "default mode is proxy",
-			proxy: Proxy{Name: "default-node", Type: "socks5", Server: "192.0.2.10", Port: 1080},
+			proxy: Proxy{
+				Name: "default-node", Type: "socks5", Server: "192.0.2.10", Port: 1080,
+			},
 			wantMode: "proxy",
 		},
 		{
 			name: "china node",
-			proxy: Proxy{Name: "china-node", Mode: "china", Type: "socks5", Server: "192.0.2.11", Port: 1080},
+			proxy: Proxy{
+				Name: "china-node", Mode: "china", Type: "socks5", Server: "192.0.2.11", Port: 1080,
+			},
 			wantMode: "china",
 		},
 		{
 			name: "game node",
-			proxy: Proxy{Name: "game-node", Mode: "game", Type: "socks5", Server: "192.0.2.12", Port: 1080},
+			proxy: Proxy{
+				Name: "game-node", Mode: "game", Type: "socks5", Server: "192.0.2.12", Port: 1080,
+			},
 			wantMode: "game",
 		},
 		{
-			name: "direct node",
-			proxy: Proxy{Name: "direct-node", Mode: "direct"},
+			name:     "direct node",
+			proxy:    Proxy{Name: "direct-node", Mode: "direct"},
 			wantMode: "direct",
 		},
 		{
-			name: "reject node",
-			proxy: Proxy{Name: "reject-node", Mode: "reject"},
+			name:     "reject node",
+			proxy:    Proxy{Name: "reject-node", Mode: "reject"},
 			wantMode: "reject",
 		},
 		{
 			name: "invalid node mode",
-			proxy: Proxy{Name: "invalid-node", Mode: "global", Type: "socks5", Server: "192.0.2.13", Port: 1080},
+			proxy: Proxy{
+				Name: "invalid-node", Mode: "global", Type: "socks5", Server: "192.0.2.13", Port: 1080,
+			},
 			wantError: true,
 		},
 		{
 			name: "invalid port",
-			proxy: Proxy{Name: "invalid-port", Type: "socks5", Server: "192.0.2.14", Port: 70000},
+			proxy: Proxy{
+				Name: "invalid-port", Type: "socks5", Server: "192.0.2.14", Port: 70000,
+			},
 			wantError: true,
 		},
 		{
 			name: "invalid source cidr",
-			proxy: Proxy{Name: "invalid-cidr", Type: "socks5", Server: "192.0.2.15", Port: 1080, SourceCIDR: "192.0.2.0/99"},
+			proxy: Proxy{
+				Name: "invalid-cidr", Type: "socks5", Server: "192.0.2.15", Port: 1080, SourceCIDR: "192.0.2.0/99",
+			},
 			wantError: true,
 		},
 	}
