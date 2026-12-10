@@ -172,3 +172,29 @@ func TestCreateProxyRejectsInvalidInputWithoutPersistence(t *testing.T) {
 		t.Fatalf("invalid proxy was persisted: %#v", proxies)
 	}
 }
+
+func TestProxyHandlersReturnNotFoundForMissingRows(t *testing.T) {
+	store, err := OpenStore(t.TempDir() + "/s5m.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+
+	a := &App{store: store}
+	updateBody := `{"name":"missing","mode":"proxy","type":"socks5","server":"192.0.2.40","port":1080,"source_cidr":"0.0.0.0/0","enabled":true}`
+	updateReq := httptest.NewRequest(http.MethodPut, "/api/v1/proxies/999", strings.NewReader(updateBody))
+	updateReq.SetPathValue("id", "999")
+	updateRec := httptest.NewRecorder()
+	a.handleUpdateProxy(updateRec, updateReq)
+	if updateRec.Code != http.StatusNotFound {
+		t.Fatalf("missing update status = %d, want %d; body=%s", updateRec.Code, http.StatusNotFound, updateRec.Body.String())
+	}
+
+	deleteReq := httptest.NewRequest(http.MethodDelete, "/api/v1/proxies/999", nil)
+	deleteReq.SetPathValue("id", "999")
+	deleteRec := httptest.NewRecorder()
+	a.handleDeleteProxy(deleteRec, deleteReq)
+	if deleteRec.Code != http.StatusNotFound {
+		t.Fatalf("missing delete status = %d, want %d; body=%s", deleteRec.Code, http.StatusNotFound, deleteRec.Body.String())
+	}
+}
