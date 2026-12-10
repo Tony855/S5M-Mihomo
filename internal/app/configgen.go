@@ -173,19 +173,33 @@ func buildConfigFromProxies(proxies []Proxy, secret string) (string, error) {
 func parseCustomDNSUpstreams(raw string) ([]string, error) {
 	var servers []string
 	seen := make(map[string]bool)
-	for _, line := range strings.FieldsFunc(raw, func(r rune) bool { return r == '\n' || r == ',' || r == ';' }) {
+	for _, line := range strings.FieldsFunc(raw, func(r rune) bool {
+		return r == '\n' || r == ',' || r == ';'
+	}) {
 		server := strings.TrimSpace(line)
-		if server == "" { continue }
-		if len(servers) >= 8 { return nil, fmt.Errorf("自定义上游 DNS 最多允许 8 个") }
+		if server == "" {
+			continue
+		}
+		if len(servers) >= 8 {
+			return nil, fmt.Errorf("自定义上游 DNS 最多允许 8 个")
+		}
 		u, err := url.Parse(server)
 		if err != nil || (u.Scheme != "https" && u.Scheme != "tls") || u.Hostname() == "" ||
 			u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 			return nil, fmt.Errorf("上游 DNS %q 无效：仅支持 https://DoH 或 tls://DoT 地址", server)
 		}
-		if u.Scheme == "tls" && u.Path != "" { return nil, fmt.Errorf("DoT 地址不能包含路径：%q", server) }
-		if u.Scheme == "https" && u.Path == "" { u.Path = "/dns-query"; server = u.String() }
+		if u.Scheme == "tls" && u.Path != "" {
+			return nil, fmt.Errorf("DoT 地址不能包含路径：%q", server)
+		}
+		if u.Scheme == "https" && u.Path == "" {
+			u.Path = "/dns-query"
+			server = u.String()
+		}
 		server += "#S5M_DNS_EGRESS"
-		if !seen[server] { seen[server] = true; servers = append(servers, server) }
+		if !seen[server] {
+			seen[server] = true
+			servers = append(servers, server)
+		}
 	}
 	return servers, nil
 }
@@ -329,16 +343,30 @@ func buildConfigFromProxiesWithDNS(proxies []Proxy, secret, customDNS string) (s
 		return "", fmt.Errorf("Mihomo API 密钥不能为空")
 	}
 	dnsServers, err := parseCustomDNSUpstreams(customDNS)
-	if err != nil { return "", err }
-	if len(dnsServers) == 0 {
-		dnsServers = []string{"https://dns.alidns.com/dns-query#S5M_DNS_EGRESS", "https://doh.pub/dns-query#S5M_DNS_EGRESS"}
+	if err != nil {
+		return "", err
 	}
-	fallbackServers := []string{"https://dns.cloudflare.com/dns-query#S5M_DNS_EGRESS", "https://dns.google/dns-query#S5M_DNS_EGRESS"}
-	if len(dnsServers) > 0 && strings.TrimSpace(customDNS) != "" { fallbackServers = append([]string(nil), dnsServers...) }
+	if len(dnsServers) == 0 {
+		dnsServers = []string{
+			"https://dns.alidns.com/dns-query#S5M_DNS_EGRESS",
+			"https://doh.pub/dns-query#S5M_DNS_EGRESS",
+		}
+	}
+	fallbackServers := []string{
+		"https://dns.cloudflare.com/dns-query#S5M_DNS_EGRESS",
+		"https://dns.google/dns-query#S5M_DNS_EGRESS",
+	}
+	if len(dnsServers) > 0 && strings.TrimSpace(customDNS) != "" {
+		fallbackServers = append([]string(nil), dnsServers...)
+	}
 	dnsYAML, err := yaml.Marshal(dnsServers)
-	if err != nil { return "", err }
+	if err != nil {
+		return "", err
+	}
 	fallbackYAML, err := yaml.Marshal(fallbackServers)
-	if err != nil { return "", err }
+	if err != nil {
+		return "", err
+	}
 	out := strings.Replace(baseTemplate, "__S5M_MIHOMO_SECRET__", secret, 1)
 	out = strings.Replace(out, "__DNS_NAMESERVERS__", "\n"+indent(string(dnsYAML), "        "), 1)
 	out = strings.Replace(out, "__DNS_FALLBACK__", "\n"+indent(string(fallbackYAML), "        "), 1)
