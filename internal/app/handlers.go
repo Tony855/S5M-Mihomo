@@ -310,7 +310,7 @@ func (a *App) handlePreview(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]string{"yaml": yml})
 }
 func (a *App) handlePublish(w http.ResponseWriter, r *http.Request) {
-	if _, err := a.Publish(); err != nil {
+	if err := a.Publish(); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "message": err.Error()})
 		return
 	}
