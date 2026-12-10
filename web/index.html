@@ -131,7 +131,7 @@
       <div v-if="page === 'proxies'">
         <div class="card-panel">
           <div class="card-title">
-            <span>代理列表 (共 {{ proxies.length }} 个，当前分组 {{ filteredProxies.length }} 个)</span>
+            <span>代理列表 (共 {{ filteredProxies.length }} 个)</span>
             <div>
               <el-button size="small" type="primary" style="margin-right: 10px;" @click="showImport = true">批量导入</el-button>
               <el-button size="small" type="success" @click="openCreateProxy">新增节点</el-button>
@@ -296,6 +296,7 @@ createApp({
     const traffic = ref({ up: 0, down: 0, conns: 0 });
     let overviewTimer = null;
     const proxies = ref([]);
+    const filteredProxies = computed(() => proxies.value);
     const loadingProxies = ref(false);
 
 
@@ -424,9 +425,6 @@ createApp({
 
     const openCreateProxy = () => {
       Object.assign(proxyForm, { id: 0, name: '', type: 'socks5', server: '', port: 1080, source_cidr: '0.0.0.0/0', enabled: true, username: '', password: '' });
-      // 如果当前正在看某个机器的分组，默认绑定该机器
-      if (activeGroup.value !== 'ALL' && activeGroup.value !== 'UNBOUND') {
-      }
       proxyDialog.value = true;
     };
 
