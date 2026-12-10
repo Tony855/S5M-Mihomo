@@ -259,11 +259,10 @@ jobs:
           restored="$(curl -fsS -X POST http://127.0.0.1:18080/api/v1/restore -H "Authorization: Bearer $token" -F "file=@/tmp/s5m-backup.db")"
           printf '%s\n' "$restored"
           echo "$restored" | jq -e '.message | contains("数据库已通过完整性校验")'
-          version="$(curl -fsS http://127.0.0.1:18080/api/v1/config/versions -H "Authorization: Bearer $token" | jq -r '.[0].version')"
-          test -n "$version" && test "$version" != null
-          rolled_back="$(curl -fsS -X POST http://127.0.0.1:18080/api/v1/config/rollback -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d "{\"version\":$version}")"
-          printf '%s\n' "$rolled_back"
-          echo "$rolled_back" | jq -e '.ok == true'
+          history_status="$(curl -sS -o /tmp/s5m-history-response.json -w '%{http_code}' http://127.0.0.1:18080/api/v1/config/versions -H "Authorization: Bearer $token")"
+          test "$history_status" = "410"
+          rollback_status="$(curl -sS -o /tmp/s5m-rollback-response.json -w '%{http_code}' -X POST http://127.0.0.1:18080/api/v1/config/rollback -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d '{"version":1}')"
+          test "$rollback_status" = "410"
           backup_path="$(docker exec s5m-mihomo-test find /data/backups -type f -print -quit)"
           test -n "$backup_path"
           test "$(docker exec s5m-mihomo-test stat -c %u "$backup_path")" = "10001"
