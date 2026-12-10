@@ -316,7 +316,9 @@ func TestParseCustomDNSUpstreamsRejectsInsecureOrMalformedServers(t *testing.T) 
 func TestBuildConfigUsesCustomDNSForPrimaryAndFallback(t *testing.T) {
 	config, err := buildConfigFromProxiesWithDNS(nil, "test-secret",
 		"https://dns.example/dns-query\ntls://1.1.1.1")
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, want := range []string{
 		"https://dns.example/dns-query#S5M_DNS_EGRESS",
 		"tls://1.1.1.1#S5M_DNS_EGRESS",
