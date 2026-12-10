@@ -2,13 +2,11 @@ package app
 
 import (
 	"bytes"
-	"database/sql"
-	"errors"
 	"crypto/subtle"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"golang.org/x/crypto/bcrypt"
-	"gopkg.in/yaml.v3"
 	"io"
 	"log/slog"
 	"net"
@@ -17,6 +15,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"golang.org/x/crypto/bcrypt"
+	"gopkg.in/yaml.v3"
 )
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
