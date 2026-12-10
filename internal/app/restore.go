@@ -224,7 +224,7 @@ func (a *App) handleRestoreBackup(w http.ResponseWriter, r *http.Request) {
 	}
 	backupPath, err := restoreDatabase(a.store, a.cfg.BackupDir, tmpPath)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "恢复失败，当前数据库未被替换；恢复前备份保存在 "+filepath.Base(backupPath)+"："+err.Error())
+		writeErr(w, http.StatusInternalServerError, "恢复失败；恢复前备份保存在 "+filepath.Base(backupPath)+"："+err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{
