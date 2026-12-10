@@ -228,6 +228,12 @@
   <div class="card-panel">
     <div class="card-title">本机 Mihomo 配置管理</div>
     <p style="color:var(--sub);font-size:13px;">配置根据本机代理和源 IP 分流规则生成。未命中规则的流量默认拒绝，避免意外直连。</p>
+    <div style="margin:12px 0;padding:14px;border:1px solid var(--border);border-radius:8px;">
+      <div style="font-weight:600;margin-bottom:8px;">自定义上游 DNS（DoH / DoT）</div>
+      <el-input v-model="customDNSUpstreams" type="textarea" :rows="3" placeholder="每行一个地址，例如：&#10;https://dns.google/dns-query&#10;tls://1.1.1.1"></el-input>
+      <p style="color:var(--sub);font-size:12px;margin:6px 0;">仅允许加密 DNS：HTTPS（DoH）或 TLS（DoT），最多 8 个。留空恢复默认上游。自定义服务器同样通过代理 DNS 出口组访问。</p>
+      <el-button type="primary" size="small" @click="saveCustomDNSUpstreams" :loading="savingDNSUpstreams">保存 DNS 设置</el-button>
+    </div>
     <el-input v-model="configYaml" type="textarea" :rows="22" readonly placeholder="点击生成预览加载当前 Mihomo YAML"></el-input>
     <div style="display:flex;gap:10px;margin-top:15px;flex-wrap:wrap;">
       <el-button @click="loadConfig">生成预览</el-button>
@@ -318,6 +324,8 @@ createApp({
     const subUrl = ref('');
     const rotatingSubscriptionToken = ref(false);
     const configYaml = ref('');
+    const customDNSUpstreams = ref('');
+    const savingDNSUpstreams = ref(false);
     const publishing = ref(false);
     const logsText = ref('');
     const configVersions = ref([]);
@@ -624,9 +632,27 @@ const safeCopy = async (text) => {
     const loadSettings = async () => {
       try {
         const res = await api('/api/v1/settings?t=' + Date.now());
-        if (res.ok) { const s = await res.json().catch(() => ({})); subUrl.value = s.subscribe_url || s.sub_url || (location.origin + '/api/v1/subscribe'); }
+        if (res.ok) {
+          const s = await res.json().catch(() => ({}));
+          subUrl.value = s.subscribe_url || s.sub_url || (location.origin + '/api/v1/subscribe');
+          customDNSUpstreams.value = s.custom_dns_upstreams || '';
+        }
         else { subUrl.value = location.origin + '/api/v1/subscribe'; }
       } catch (e) { subUrl.value = location.origin + '/api/v1/subscribe'; }
+    };
+
+    const saveCustomDNSUpstreams = async () => {
+      savingDNSUpstreams.value = true;
+      try {
+        const res = await api('/api/v1/settings', {
+          method: 'PUT', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ custom_dns_upstreams: customDNSUpstreams.value })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || data.message || 'DNS 设置保存失败');
+        showMsg('上游 DNS 已保存；请点击“验证并应用”使配置生效', 'success');
+      } catch (e) { showMsg(e.message || 'DNS 设置保存失败', 'error'); }
+      savingDNSUpstreams.value = false;
     };
 
     const rotateSubscriptionToken = async () => {
@@ -773,7 +799,7 @@ const safeCopy = async (text) => {
 
     return {
       page, token, loginUser, loginPass, loggingIn, currentUser,
-      overview, traffic, proxies, loadingProxies, filteredProxies, subUrl, rotatingSubscriptionToken, configYaml, publishing,
+      overview, traffic, proxies, loadingProxies, filteredProxies, subUrl, rotatingSubscriptionToken, configYaml, customDNSUpstreams, savingDNSUpstreams, publishing,
       proxyDialog, proxyForm, savingProxy,
       showImport, importTab, importText, importing,
       switchPage, doLogin, logout,
