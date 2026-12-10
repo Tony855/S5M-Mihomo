@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func TestBuildConfigMapsDisabledCIDRToEnabledEndpoint(t *testing.T) {
+func TestBuildConfigIgnoresDisabledProxyCIDR(t *testing.T) {
 	proxies := []Proxy{
 		{
 			ID: 5, Name: "S5M-23049", Mode: "proxy",
@@ -31,9 +31,9 @@ func TestBuildConfigMapsDisabledCIDRToEnabledEndpoint(t *testing.T) {
 		t.Fatalf("生成配置失败：%v", err)
 	}
 
-	wantRule := "SRC-IP-CIDR,192.168.1.250/32,socks5-151.242.11.70:23049"
-	if !strings.Contains(got, wantRule) {
-		t.Fatalf("缺少预期分流规则 %q\n生成内容：\n%s", wantRule, got)
+	unwantedRule := "SRC-IP-CIDR,192.168.1.250/32,socks5-151.242.11.70:23049"
+	if strings.Contains(got, unwantedRule) {
+		t.Fatalf("禁用节点的 SourceCIDR 不应生成规则 %q\n生成内容：\n%s", unwantedRule, got)
 	}
 	if strings.Contains(got, "NETWORK,UDP,DIRECT") {
 		t.Fatal("不应生成全局 UDP 直连规则")

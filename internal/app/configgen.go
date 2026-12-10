@@ -208,15 +208,8 @@ func buildConfigFromProxiesWithDNS(proxies []Proxy, secret, customDNS string) (s
 	eligible := func(p Proxy) bool {
 		return p.Enabled && p.Mode != "direct" && p.Mode != "reject"
 	}
-	endpointKey := func(p Proxy) string {
-		return strings.ToLower(strings.TrimSpace(p.Type)) + "|" +
-			strings.Trim(strings.TrimSpace(p.Server), "[]") + "|" +
-			fmt.Sprint(p.Port)
-	}
-
 	var outs []proxyOut
 	emittedNames := map[string]bool{}
-	activeByEndpoint := map[string][]Proxy{}
 
 	for _, p := range proxies {
 		if !eligible(p) {
@@ -226,9 +219,6 @@ func buildConfigFromProxiesWithDNS(proxies []Proxy, secret, customDNS string) (s
 			return "", fmt.Errorf("代理名称重复：%q", p.Name)
 		}
 		emittedNames[p.Name] = true
-		key := endpointKey(p)
-		activeByEndpoint[key] = append(activeByEndpoint[key], p)
-
 		ex := map[string]any{}
 		for k, v := range p.Extra {
 			switch k {
@@ -272,33 +262,16 @@ func buildConfigFromProxiesWithDNS(proxies []Proxy, secret, customDNS string) (s
 	}
 	proxyGroupsYAML := "\n" + indent(string(groupYAML), "    ")
 
-	rules := []string{
-		"DOMAIN-KEYWORD,221111cdn,REJECT",
-		"DOMAIN-SUFFIX,221111cdn,REJECT",
-		"DOMAIN-REGEX,^abc.*2222com,REJECT",
-	}
+	rules := []string{}
 	seenCIDR := map[string]string{}
 	seenNetworks := make([]*net.IPNet, 0, len(proxies))
 
 	for _, p := range proxies {
-		if p.Mode == "direct" || p.Mode == "reject" {
+		// Only enabled, supported proxy nodes may produce client routing rules.
+		if !eligible(p) {
 			continue
 		}
-
-		target := ""
-		if eligible(p) {
-			target = p.Name
-		} else if !p.Enabled {
-			// 禁用记录只能作为映射元数据，不能成为实际出口。
-			candidates := activeByEndpoint[endpointKey(p)]
-			if len(candidates) == 1 {
-				target = candidates[0].Name
-			} else {
-				continue
-			}
-		} else {
-			continue
-		}
+		target := p.Name
 
 		cidr := strings.TrimSpace(p.SourceCIDR)
 		if cidr == "" {
