@@ -381,34 +381,64 @@ func (a *App) handleOverview(w http.ResponseWriter, r *http.Request) {
 func (a *App) handleMonitorTraffic(w http.ResponseWriter, r *http.Request) {
 	resp, err := a.mihomoReq(http.MethodGet, "/connections", nil)
 	if err != nil {
-		writeJSON(w, 200, map[string]any{"up": 0, "down": 0, "conns": 0})
+		writeErr(w, http.StatusServiceUnavailable, "Mihomo 流量监控暂时不可用")
 		return
 	}
 	defer resp.Body.Close()
-	var data struct {
-		DownloadTotal uint64 `json:"downloadTotal"`
-		UploadTotal   uint64 `json:"uploadTotal"`
-		Connections   []any  `json:"connections"`
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		writeErr(w, http.StatusBadGateway, fmt.Sprintf("Mihomo connections API 返回 HTTP %d", resp.StatusCode))
+		return
 	}
-	json.NewDecoder(resp.Body).Decode(&data)
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, (1<<20)+1))
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, "读取 Mihomo 流量监控响应失败")
+		return
+	}
+	if len(raw) > 1<<20 {
+		writeErr(w, http.StatusBadGateway, "Mihomo 流量监控响应超过 1 MiB 限制")
+		return
+	}
+	var data struct {
+		DownloadTotal *uint64 `json:"downloadTotal"`
+		UploadTotal   *uint64 `json:"uploadTotal"`
+		Connections   *[]any  `json:"connections"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if err := dec.Decode(&data); err != nil {
+		writeErr(w, http.StatusBadGateway, "Mihomo 流量监控返回无效 JSON")
+		return
+	}
+	if data.DownloadTotal == nil || data.UploadTotal == nil || data.Connections == nil {
+		writeErr(w, http.StatusBadGateway, "Mihomo 流量监控响应缺少必要字段")
+		return
+	}
+	if err := dec.Decode(new(any)); err != io.EOF {
+		writeErr(w, http.StatusBadGateway, "Mihomo 流量监控响应包含多余 JSON 数据")
+		return
+	}
+
 	now := time.Now()
 	state := a.cfg.trafficState
+	if state == nil {
+		state = &trafficState{}
+		a.cfg.trafficState = state
+	}
 	state.mu.Lock()
 	upSpeed, downSpeed := uint64(0), uint64(0)
 	if !state.lastAt.IsZero() {
 		diff := now.Sub(state.lastAt).Seconds()
 		if diff > 0 {
-			if data.UploadTotal >= state.lastUp {
-				upSpeed = uint64(float64(data.UploadTotal-state.lastUp) / diff)
+			if *data.UploadTotal >= state.lastUp {
+				upSpeed = uint64(float64(*data.UploadTotal-state.lastUp) / diff)
 			}
-			if data.DownloadTotal >= state.lastDown {
-				downSpeed = uint64(float64(data.DownloadTotal-state.lastDown) / diff)
+			if *data.DownloadTotal >= state.lastDown {
+				downSpeed = uint64(float64(*data.DownloadTotal-state.lastDown) / diff)
 			}
 		}
 	}
-	state.lastUp, state.lastDown, state.lastAt = data.UploadTotal, data.DownloadTotal, now
+	state.lastUp, state.lastDown, state.lastAt = *data.UploadTotal, *data.DownloadTotal, now
 	state.mu.Unlock()
-	writeJSON(w, 200, map[string]any{"up": upSpeed, "down": downSpeed, "conns": len(data.Connections)})
+	writeJSON(w, http.StatusOK, map[string]any{"up": upSpeed, "down": downSpeed, "conns": len(*data.Connections)})
 }
 
 func (a *App) handleGetLogs(w http.ResponseWriter, r *http.Request) {
