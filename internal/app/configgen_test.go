@@ -246,12 +246,12 @@ func TestBuildConfigRejectsReservedDNSEgressGroupName(t *testing.T) {
 
 
 func TestValidateMihomoCandidateUsesInjectedValidator(t *testing.T) {
-	a := &App{validateConfig: func(configDir, candidate string) error {
+	a := &App{cfg: Config{validateConfig: func(configDir, candidate string) error {
 		if configDir != "/tmp/s5m-config" || candidate != "/tmp/s5m-config/candidate.yaml" {
 			t.Fatalf("unexpected validator arguments: %q %q", configDir, candidate)
 		}
 		return nil
-	}}
+	}}}
 	if err := a.validateMihomoCandidate("/tmp/s5m-config", "/tmp/s5m-config/candidate.yaml"); err != nil {
 		t.Fatalf("injected validator should accept candidate: %v", err)
 	}
@@ -259,7 +259,7 @@ func TestValidateMihomoCandidateUsesInjectedValidator(t *testing.T) {
 
 func TestValidateMihomoCandidatePropagatesInjectedFailure(t *testing.T) {
 	want := os.ErrPermission
-	a := &App{validateConfig: func(string, string) error { return want }}
+	a := &App{cfg: Config{validateConfig: func(string, string) error { return want }}
 	if err := a.validateMihomoCandidate("/tmp", "/tmp/candidate.yaml"); err != want {
 		t.Fatalf("expected injected validation error %v, got %v", want, err)
 	}
@@ -267,10 +267,10 @@ func TestValidateMihomoCandidatePropagatesInjectedFailure(t *testing.T) {
 
 func TestReloadPublishedConfigUsesInjectedReloader(t *testing.T) {
 	called := false
-	a := &App{reloadConfig: func() error {
+	a := &App{cfg: Config{reloadConfig: func() error {
 		called = true
 		return nil
-	}}
+	}}}
 	if err := a.reloadPublishedConfig(); err != nil {
 		t.Fatalf("injected reload should succeed: %v", err)
 	}
@@ -281,7 +281,7 @@ func TestReloadPublishedConfigUsesInjectedReloader(t *testing.T) {
 
 func TestReloadPublishedConfigPropagatesInjectedFailure(t *testing.T) {
 	want := os.ErrClosed
-	a := &App{reloadConfig: func() error { return want }}
+	a := &App{cfg: Config{reloadConfig: func() error { return want }}
 	if err := a.reloadPublishedConfig(); err != want {
 		t.Fatalf("expected injected reload error %v, got %v", want, err)
 	}
