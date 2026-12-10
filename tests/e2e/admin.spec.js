@@ -32,7 +32,7 @@ test('admin can manage a proxy, publish config, and backup/restore from the brow
   const preview = page.locator('textarea[placeholder*="点击生成预览"]');
   await expect(preview).toHaveValue(/mixed-port:/);
   await page.getByRole('button', { name: '验证并应用到本机 Mihomo' }).click();
-  await expect(page.locator('.el-message')).toContainText('发布成功');
+  await expect(page.locator('.el-message').filter({ hasText: '发布成功' }).last()).toBeVisible();
 
   await page.locator('.el-menu-item').filter({ hasText: '系统维护' }).click();
   const [download] = await Promise.all([
@@ -46,7 +46,7 @@ test('admin can manage a proxy, publish config, and backup/restore from the brow
   await page.locator('input[type="file"]').setInputFiles(backupPath);
   page.once('dialog', dialogEvent => dialogEvent.accept());
   await page.getByRole('button', { name: '验证并恢复备份' }).click();
-  await expect(page.locator('.el-message')).toContainText('数据库已通过完整性校验');
+  await expect(page.locator('.el-message').filter({ hasText: '数据库已通过完整性校验' }).last()).toBeVisible();
 
   expect(pageErrors).toEqual([]);
 });
