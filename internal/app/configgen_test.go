@@ -289,7 +289,9 @@ func TestReloadPublishedConfigPropagatesInjectedFailure(t *testing.T) {
 
 func TestParseCustomDNSUpstreamsAcceptsDoHAndDoT(t *testing.T) {
 	got, err := parseCustomDNSUpstreams("https://dns.example/dns-query\ntls://1.1.1.1")
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(got) != 2 || got[0] != "https://dns.example/dns-query#S5M_DNS_EGRESS" ||
 		got[1] != "tls://1.1.1.1#S5M_DNS_EGRESS" {
 		t.Fatalf("unexpected parsed DNS upstreams: %#v", got)
