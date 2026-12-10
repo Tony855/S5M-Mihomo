@@ -14,10 +14,10 @@ func TestOverviewSurfacesMihomoMonitoringFailures(t *testing.T) {
 		body string
 		want string
 	}{
-		{name: "upstream error", code: http.StatusServiceUnavailable, body: `{"error":"starting"}`, want: "HTTP 503"},
-		{name: "invalid json", code: http.StatusOK, body: `{`, want: "无效 JSON"},
-		{name: "missing counters", code: http.StatusOK, body: `{"connections":[]}`, want: "缺少必要字段"},
-		{name: "trailing json", code: http.StatusOK, body: `{"downloadTotal":1,"uploadTotal":2,"connections":[]} {}`, want: "多余 JSON"},
+		{name: "upstream error", code: http.StatusServiceUnavailable, body: `{"error":"starting"}`, want: "Mihomo connections API 返回 HTTP 503"},
+		{name: "invalid json", code: http.StatusOK, body: `{`, want: "Mihomo 流量监控返回无效 JSON"},
+		{name: "missing counters", code: http.StatusOK, body: `{"connections":[]}`, want: "Mihomo 流量监控响应缺少必要字段"},
+		{name: "trailing json", code: http.StatusOK, body: `{"downloadTotal":1,"uploadTotal":2,"connections":[]} {}`, want: "Mihomo 流量监控响应包含多余 JSON 数据"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
