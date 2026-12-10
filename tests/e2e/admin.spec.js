@@ -26,6 +26,11 @@ test('admin can manage a proxy, publish config, and backup/restore from the brow
   await dialog.locator('.el-form-item').filter({ hasText: '端口' }).locator('input').fill('1080');
   await dialog.getByRole('button', { name: '保存' }).click();
   await expect(page.locator('.el-table')).toContainText('e2e-proxy');
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobileCard = page.locator('.proxy-mobile-card').filter({ hasText: 'e2e-proxy' });
+  await expect(mobileCard).toBeVisible();
+  await expect(mobileCard.locator('.proxy-mobile-actions')).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 720 });
 
   await page.locator('.el-menu-item').filter({ hasText: '配置管理' }).click();
   await page.getByRole('button', { name: '生成预览' }).click();
