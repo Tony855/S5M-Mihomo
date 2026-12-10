@@ -1,9 +1,7 @@
 package app
 
 import (
-	"crypto/sha256"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -56,25 +54,18 @@ func readLifecycleConfig(t *testing.T, path string) string {
 func TestPublishValidationFailurePreservesCurrentConfig(t *testing.T) {
 	validationErr := errors.New("candidate rejected")
 	reloadCalls := 0
-	app, store, configPath := newConfigLifecycleTestApp(t,
+	app, _, configPath := newConfigLifecycleTestApp(t,
 		func(string, string) error { return validationErr },
 		func() error { reloadCalls++; return nil },
 	)
 	const oldConfig = "mixed-port: 7891\n"
 	writeLifecycleConfig(t, configPath, oldConfig)
 
-	if _, err := app.Publish(); !errors.Is(err, validationErr) {
+	if err := app.Publish(); !errors.Is(err, validationErr) {
 		t.Fatalf("Publish() error = %v, want validation error", err)
 	}
 	if got := readLifecycleConfig(t, configPath); got != oldConfig {
 		t.Fatalf("candidate validation changed current config: got %q want %q", got, oldConfig)
-	}
-	versions, err := store.ListVersions(10)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(versions) != 0 {
-		t.Fatalf("validation failure must not create a version: %#v", versions)
 	}
 	if reloadCalls != 0 {
 		t.Fatalf("validation failure must not reload Mihomo; calls=%d", reloadCalls)
@@ -83,7 +74,7 @@ func TestPublishValidationFailurePreservesCurrentConfig(t *testing.T) {
 
 func TestPublishReloadFailureRestoresAndReloadsPreviousConfig(t *testing.T) {
 	calls := 0
-	app, store, configPath := newConfigLifecycleTestApp(t, nil, func() error {
+	app, _, configPath := newConfigLifecycleTestApp(t, nil, func() error {
 		calls++
 		if calls == 1 {
 			return errors.New("new config reload failed")
@@ -93,12 +84,9 @@ func TestPublishReloadFailureRestoresAndReloadsPreviousConfig(t *testing.T) {
 	const oldConfig = "mixed-port: 7891\n"
 	writeLifecycleConfig(t, configPath, oldConfig)
 
-	cv, err := app.Publish()
+	err := app.Publish()
 	if err == nil || !strings.Contains(err.Error(), "已恢复旧配置") {
 		t.Fatalf("Publish() error = %v, want restored-config error", err)
-	}
-	if cv == nil || cv.Status != "published_reload_failed_rolled_back" {
-		t.Fatalf("unexpected version status: %#v", cv)
 	}
 	if got := readLifecycleConfig(t, configPath); got != oldConfig {
 		t.Fatalf("old config was not restored: got %q want %q", got, oldConfig)
@@ -106,108 +94,70 @@ func TestPublishReloadFailureRestoresAndReloadsPreviousConfig(t *testing.T) {
 	if calls != 2 {
 		t.Fatalf("expected failed new reload plus successful old reload, got %d calls", calls)
 	}
-	versions, err := store.ListVersions(10)
+}
+
+func TestPublishReloadFailureWithoutPreviousConfigRemovesCandidate(t *testing.T) {
+	calls := 0
+	app, _, configPath := newConfigLifecycleTestApp(t, nil, func() error {
+		calls++
+		return errors.New("mihomo unavailable")
+	})
+	if err := app.Publish(); err == nil || !strings.Contains(err.Error(), "不存在旧配置可恢复") {
+		t.Fatalf("Publish() error = %v, want no-previous-config error", err)
+	}
+	if _, err := os.Stat(configPath); !os.IsNotExist(err) {
+		t.Fatalf("failed first publish must remove candidate config; stat err=%v", err)
+	}
+	if calls != 1 {
+		t.Fatalf("first publish failure should attempt one reload, got %d", calls)
+	}
+}
+
+func TestPublishDoesNotPersistConfigHistoryOrYAMLSnapshots(t *testing.T) {
+	app, store, configPath := newConfigLifecycleTestApp(t, nil, func() error { return nil })
+	if err := app.Publish(); err != nil {
+		t.Fatalf("Publish() failed: %v", err)
+	}
+	if _, err := os.Stat(configPath); err != nil {
+		t.Fatalf("published config missing: %v", err)
+	}
+	var count int
+	if err := store.db.QueryRow("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='config_versions'").Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Fatal("config_versions table must not exist after migration")
+	}
+	if _, err := os.Stat(app.cfg.BackupDir); !os.IsNotExist(err) {
+		t.Fatalf("publishing config must not create YAML history backup directory; stat err=%v", err)
+	}
+}
+
+func TestMigrationDropsLegacyConfigVersionsTable(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "legacy.db")
+	legacy, err := OpenStore(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(versions) != 1 || versions[0].Status != cv.Status {
-		t.Fatalf("failure status was not persisted: %#v", versions)
-	}
-}
-
-func TestPublishReportsVersionStatusPersistenceFailure(t *testing.T) {
-	calls := 0
-	app, store, configPath := newConfigLifecycleTestApp(t, nil, func() error {
-		calls++
-		if calls == 1 {
-			return errors.New("reload failed")
-		}
-		return nil
-	})
-	const oldConfig = "mixed-port: 7891\n"
-	writeLifecycleConfig(t, configPath, oldConfig)
-	if _, err := store.db.Exec(`CREATE TRIGGER block_version_status BEFORE UPDATE OF status ON config_versions BEGIN SELECT RAISE(FAIL, 'status write blocked'); END`); err != nil {
+	if _, err := legacy.db.Exec(`CREATE TABLE config_versions(id INTEGER PRIMARY KEY, version INTEGER, sha256 TEXT, yaml_text TEXT, status TEXT, created_at TEXT)`); err != nil {
 		t.Fatal(err)
 	}
-
-	cv, err := app.Publish()
-	if err == nil || !strings.Contains(err.Error(), "status write blocked") {
-		t.Fatalf("Publish() must report status persistence failure, got cv=%#v err=%v", cv, err)
-	}
-	if cv == nil || cv.Status != "published_reload_failed_rolled_back" {
-		t.Fatalf("unexpected in-memory version status: %#v", cv)
-	}
-	if got := readLifecycleConfig(t, configPath); got != oldConfig {
-		t.Fatalf("old config was not restored despite status write failure: got %q", got)
-	}
-}
-
-func TestRollbackReloadFailureRestoresAndReloadsCurrentConfig(t *testing.T) {
-	calls := 0
-	app, store, configPath := newConfigLifecycleTestApp(t, nil, func() error {
-		calls++
-		if calls == 1 {
-			return errors.New("historical config reload failed")
-		}
-		return nil
-	})
-	const currentConfig = "mixed-port: 7891\n"
-	const historicalConfig = "mixed-port: 7890\n"
-	writeLifecycleConfig(t, configPath, currentConfig)
-	sum := sha256.Sum256([]byte(historicalConfig))
-	if err := store.InsertVersion(1, fmt.Sprintf("%x", sum), historicalConfig, "published"); err != nil {
+	if err := legacy.db.Close(); err != nil {
 		t.Fatal(err)
 	}
-
-	cv, err := app.Rollback(1)
-	if err == nil || !strings.Contains(err.Error(), "已恢复原配置") {
-		t.Fatalf("Rollback() error = %v, want restored-current-config error", err)
-	}
-	if cv == nil || cv.Status != "rollback_failed_restored" {
-		t.Fatalf("unexpected rollback status: %#v", cv)
-	}
-	if got := readLifecycleConfig(t, configPath); got != currentConfig {
-		t.Fatalf("current config was not restored: got %q want %q", got, currentConfig)
-	}
-	if calls != 2 {
-		t.Fatalf("expected failed rollback reload plus successful current reload, got %d calls", calls)
-	}
-	versions, err := store.ListVersions(10)
+	upgraded, err := OpenStore(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(versions) != 1 || versions[0].Status != cv.Status {
-		t.Fatalf("rollback failure status was not persisted: %#v", versions)
-	}
-}
-
-func TestRollbackReportsVersionStatusPersistenceFailure(t *testing.T) {
-	calls := 0
-	app, store, configPath := newConfigLifecycleTestApp(t, nil, func() error {
-		calls++
-		if calls == 1 {
-			return errors.New("reload failed")
-		}
-		return nil
-	})
-	const currentConfig = "mixed-port: 7891\n"
-	const historicalConfig = "mixed-port: 7890\n"
-	writeLifecycleConfig(t, configPath, currentConfig)
-	if err := store.InsertVersion(1, "historical-sha", historicalConfig, "published"); err != nil {
+	defer upgraded.db.Close()
+	var count int
+	if err := upgraded.db.QueryRow("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='config_versions'").Scan(&count); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.db.Exec(`CREATE TRIGGER block_version_status BEFORE UPDATE OF status ON config_versions BEGIN SELECT RAISE(FAIL, 'status write blocked'); END`); err != nil {
-		t.Fatal(err)
+	if count != 0 {
+		t.Fatal("upgrade must remove legacy config_versions table")
 	}
-
-	cv, err := app.Rollback(1)
-	if err == nil || !strings.Contains(err.Error(), "status write blocked") {
-		t.Fatalf("Rollback() must report status persistence failure, got cv=%#v err=%v", cv, err)
-	}
-	if cv == nil || cv.Status != "rollback_failed_restored" {
-		t.Fatalf("unexpected in-memory rollback status: %#v", cv)
-	}
-	if got := readLifecycleConfig(t, configPath); got != currentConfig {
-		t.Fatalf("current config was not restored despite status write failure: got %q", got)
+	if _, err := upgraded.db.Exec("INSERT INTO proxies(name,mode,type,server,port,source_cidr,config_json,enabled) VALUES('kept','proxy','socks5','192.0.2.1',1080,'0.0.0.0/0','{}',1)"); err != nil {
+		t.Fatalf("core proxy table must remain writable after migration: %v", err)
 	}
 }
