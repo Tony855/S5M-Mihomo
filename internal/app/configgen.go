@@ -2,6 +2,7 @@ package app
 
 import (
 	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"net"
 	"net/url"
