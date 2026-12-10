@@ -11,9 +11,9 @@ test('admin can manage a proxy, publish config, and backup/restore from the brow
   await page.goto('/', { waitUntil: 'load' });
   await expect(page.locator('.login-card')).toBeVisible();
   await expect(page.getByPlaceholder('账号 (默认 admin)')).toBeVisible();
-  await expect(page.getByPlaceholder('密码', { exact: true })).toBeVisible();
+  await expect(page.locator('.login-card input[type="password"]')).toBeVisible();
   await page.getByPlaceholder('账号 (默认 admin)').fill('admin');
-  await page.getByPlaceholder('密码', { exact: true }).fill('e2e-admin-password-12345');
+  await page.locator('.login-card input[type="password"]').fill('e2e-admin-password-12345');
   await page.locator('.login-card .el-button').click();
   await expect(page.locator('.top-bar')).toContainText('admin');
 
