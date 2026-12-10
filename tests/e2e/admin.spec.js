@@ -6,11 +6,15 @@ test('admin can manage a proxy, publish config, and backup/restore from the brow
   page.on('console', message => {
     if (message.type() === 'error') pageErrors.push(message.text());
   });
+  page.on('requestfailed', request => pageErrors.push('request failed: ' + request.url() + ' ' + (request.failure()?.errorText || '')));
 
-  await page.goto('/');
-  await page.locator('.login-card input').nth(0).fill('admin');
-  await page.locator('.login-card input').nth(1).fill('e2e-admin-password-12345');
-  await page.locator('.login-card button').click();
+  await page.goto('/', { waitUntil: 'load' });
+  await expect(page.locator('.login-card')).toBeVisible();
+  await expect(page.getByPlaceholder('账号 (默认 admin)')).toBeVisible();
+  await expect(page.getByPlaceholder('密码', { exact: true })).toBeVisible();
+  await page.getByPlaceholder('账号 (默认 admin)').fill('admin');
+  await page.getByPlaceholder('密码', { exact: true }).fill('e2e-admin-password-12345');
+  await page.locator('.login-card .el-button').click();
   await expect(page.locator('.top-bar')).toContainText('admin');
 
   await page.locator('.el-menu-item').filter({ hasText: '代理管理' }).click();
