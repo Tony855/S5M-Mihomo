@@ -3,6 +3,9 @@ const { test, expect } = require('@playwright/test');
 test('admin can manage a proxy, publish config, and backup/restore from the browser', async ({ page }) => {
   const pageErrors = [];
   page.on('pageerror', error => pageErrors.push(error.message));
+  page.on('console', message => {
+    if (message.type() === 'error') pageErrors.push(message.text());
+  });
 
   await page.goto('/');
   await page.locator('.login-card input').nth(0).fill('admin');
@@ -18,7 +21,7 @@ test('admin can manage a proxy, publish config, and backup/restore from the brow
   await dialog.locator('.el-form-item').filter({ hasText: '服务器' }).locator('input').fill('127.0.0.1');
   await dialog.locator('.el-form-item').filter({ hasText: '端口' }).locator('input').fill('1080');
   await dialog.getByRole('button', { name: '保存' }).click();
-  await expect(page.locator('.proxy-mobile-card, .el-table')).toContainText('e2e-proxy');
+  await expect(page.locator('.el-table')).toContainText('e2e-proxy');
 
   await page.locator('.el-menu-item').filter({ hasText: '配置管理' }).click();
   await page.getByRole('button', { name: '生成预览' }).click();
