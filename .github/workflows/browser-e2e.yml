@@ -1,0 +1,46 @@
+name: Browser E2E
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  browser-e2e:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Build application image
+        run: docker build -t s5m-mihomo:e2e .
+      - name: Start application
+        run: |
+          docker run -d --name s5m-mihomo-e2e -e S5M_ADMIN_USER=admin -e S5M_ADMIN_PASSWORD=e2e-admin-password-12345 -p 18080:8081 s5m-mihomo:e2e
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:18080/api/v1/health >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          docker logs s5m-mihomo-e2e
+          exit 1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: Install Playwright
+        run: |
+          npm install --no-save --package-lock=false @playwright/test@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Run browser regression
+        run: npx playwright test
+      - name: Upload browser traces and screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: browser-e2e-results
+          path: test-results/
+          if-no-files-found: warn
+      - name: Show application logs on failure
+        if: failure()
+        run: docker logs s5m-mihomo-e2e
+      - name: Stop application
+        if: always()
+        run: docker rm -f s5m-mihomo-e2e || true
