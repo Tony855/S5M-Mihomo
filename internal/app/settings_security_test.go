@@ -98,15 +98,25 @@ func TestUpdateSettingsValidatesCustomDNSBeforePersisting(t *testing.T) {
 
 func TestUpdateSettingsRejectsUnknownKeysWithoutPartialWrites(t *testing.T) {
 	store, err := OpenStore(t.TempDir() + "/settings.db")
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer store.db.Close()
-	if err := store.UpdateSettings(map[string]string{"tun_enable": "true"}); err != nil { t.Fatal(err) }
+	if err := store.UpdateSettings(map[string]string{"tun_enable": "true"}); err != nil {
+		t.Fatal(err)
+	}
 	a := &App{store: store}
 	req := httptest.NewRequest(http.MethodPut, "/api/v1/settings", strings.NewReader(`{"tun_enable":"false","theme":"dark"}`))
 	rec := httptest.NewRecorder()
 	a.handleUpdateSettings(rec, req)
-	if rec.Code != http.StatusBadRequest { t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String()) }
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
 	settings, err := store.GetSettings()
-	if err != nil { t.Fatal(err) }
-	if settings["tun_enable"] != "true" { t.Fatalf("rejected request partially wrote settings: %#v", settings) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settings["tun_enable"] != "true" {
+		t.Fatalf("rejected request partially wrote settings: %#v", settings)
+	}
 }
