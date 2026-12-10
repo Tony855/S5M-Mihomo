@@ -22,8 +22,8 @@ test('password change invalidates old sessions and permits new login', async ({ 
 
   await page.locator('.el-menu-item').filter({ hasText: '系统维护' }).click();
   await page.locator('.el-form-item').filter({ hasText: '当前密码' }).locator('input').fill('e2e-admin-password-12345');
-  await page.locator('.el-form-item').filter({ hasText: '新密码' }).locator('input').fill('e2e-admin-password-54321');
-  await page.locator('.el-form-item').filter({ hasText: '确认新密码' }).locator('input').fill('e2e-admin-password-54321');
+  await page.locator('.el-form-item').nth(1).locator('input').fill('e2e-admin-password-54321');
+  await page.locator('.el-form-item').nth(2).locator('input').fill('e2e-admin-password-54321');
   await page.getByRole('button', { name: '修改密码并退出所有旧会话' }).click();
   await expect(page.locator('.login-card')).toBeVisible();
 
