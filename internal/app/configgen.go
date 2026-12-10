@@ -402,43 +402,75 @@ func (a *App) reloadPublishedConfig() error {
 	return a.ReloadMihomo()
 }
 
-func (a *App) Publish() error {
+func (a *App) Publish() (*ConfigVersion, error) {
 	a.configMu.Lock()
 	defer a.configMu.Unlock()
+
 	yml, err := a.BuildConfig()
-	if err != nil { return err }
+	if err != nil {
+		return nil, err
+	}
 	var chk any
-	if err := yaml.Unmarshal([]byte(yml), &chk); err != nil { return fmt.Errorf("YAML 语法错误: %w", err) }
+	if err := yaml.Unmarshal([]byte(yml), &chk); err != nil {
+		return nil, fmt.Errorf("YAML 语法错误: %w", err)
+	}
 	configDir := filepath.Dir(a.cfg.ConfigPath)
-	if err := os.MkdirAll(configDir, 0o700); err != nil { return fmt.Errorf("创建配置目录失败: %w", err) }
+	if err := os.MkdirAll(configDir, 0o700); err != nil {
+		return nil, fmt.Errorf("创建配置目录失败: %w", err)
+	}
 	candidateFile, err := os.CreateTemp(configDir, ".s5m-publish-candidate-*")
-	if err != nil { return fmt.Errorf("创建候选配置失败: %w", err) }
+	if err != nil {
+		return nil, fmt.Errorf("创建候选配置失败: %w", err)
+	}
 	candidate := candidateFile.Name()
 	defer os.Remove(candidate)
-	if err := candidateFile.Chmod(0o600); err != nil { _ = candidateFile.Close(); return fmt.Errorf("设置候选配置权限失败: %w", err) }
-	if _, err := candidateFile.Write([]byte(yml)); err != nil { _ = candidateFile.Close(); return fmt.Errorf("写入候选配置失败: %w", err) }
-	if err := candidateFile.Sync(); err != nil { _ = candidateFile.Close(); return fmt.Errorf("同步候选配置失败: %w", err) }
-	if err := candidateFile.Close(); err != nil { return fmt.Errorf("关闭候选配置失败: %w", err) }
-	if err := a.validateMihomoCandidate(configDir, candidate); err != nil { return fmt.Errorf("Mihomo 候选配置校验失败: %w", err) }
+	if err := candidateFile.Chmod(0o600); err != nil {
+		_ = candidateFile.Close()
+		return nil, fmt.Errorf("设置候选配置权限失败: %w", err)
+	}
+	if _, err := candidateFile.Write([]byte(yml)); err != nil {
+		_ = candidateFile.Close()
+		return nil, fmt.Errorf("写入候选配置失败: %w", err)
+	}
+	if err := candidateFile.Sync(); err != nil {
+		_ = candidateFile.Close()
+		return nil, fmt.Errorf("同步候选配置失败: %w", err)
+	}
+	if err := candidateFile.Close(); err != nil {
+		return nil, fmt.Errorf("关闭候选配置失败: %w", err)
+	}
+	if err := a.validateMihomoCandidate(configDir, candidate); err != nil {
+		return nil, fmt.Errorf("Mihomo 候选配置校验失败: %w", err)
+	}
 
 	oldConfig, readErr := os.ReadFile(a.cfg.ConfigPath)
-	if readErr != nil && !os.IsNotExist(readErr) { return fmt.Errorf("读取当前配置失败: %w", readErr) }
+	if readErr != nil && !os.IsNotExist(readErr) {
+		return nil, fmt.Errorf("读取当前配置失败: %w", readErr)
+	}
 	hadOld := readErr == nil
 	restoreOld := func() error {
 		if !hadOld {
-			if err := os.Remove(a.cfg.ConfigPath); err != nil && !os.IsNotExist(err) { return err }
+			if err := os.Remove(a.cfg.ConfigPath); err != nil && !os.IsNotExist(err) {
+				return err
+			}
 			return nil
 		}
 		return writeAtomicFile(a.cfg.ConfigPath, oldConfig, 0o600)
 	}
-	if err := os.Rename(candidate, a.cfg.ConfigPath); err != nil { return fmt.Errorf("替换配置文件失败: %w", err) }
-	if err := a.reloadPublishedConfig(); err != nil {
-		if restoreErr := restoreOld(); restoreErr != nil { return fmt.Errorf("新配置重载失败: %v；恢复旧配置失败: %w", err, restoreErr) }
-		if hadOld {
-			if reloadOldErr := a.reloadPublishedConfig(); reloadOldErr != nil { return fmt.Errorf("新配置重载失败: %v；旧配置文件已恢复，但重新加载旧配置失败: %w", err, reloadOldErr) }
-			return fmt.Errorf("新配置重载失败，已恢复旧配置: %w", err)
-		}
-		return fmt.Errorf("新配置重载失败，且不存在旧配置可恢复: %w", err)
+	if err := os.Rename(candidate, a.cfg.ConfigPath); err != nil {
+		return nil, fmt.Errorf("替换配置文件失败: %w", err)
 	}
-	return nil
+	if err := a.reloadPublishedConfig(); err != nil {
+		if restoreErr := restoreOld(); restoreErr != nil {
+			return nil, fmt.Errorf("新配置重载失败: %v；恢复旧配置失败: %w", err, restoreErr)
+		}
+		if hadOld {
+			if reloadOldErr := a.reloadPublishedConfig(); reloadOldErr != nil {
+				return nil, fmt.Errorf("新配置重载失败: %v；旧配置文件已恢复，但重新加载旧配置失败: %w", err, reloadOldErr)
+			}
+			return nil, fmt.Errorf("新配置重载失败，已恢复旧配置: %w", err)
+		}
+		return nil, fmt.Errorf("新配置重载失败，且不存在旧配置可恢复: %w", err)
+	}
+	return nil, nil
 }
