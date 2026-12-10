@@ -17,6 +17,10 @@ type App struct {
 	store    *Store
 	jwtKey   []byte
 	configMu sync.Mutex
+
+	// Test seams; nil preserves the production Mihomo binary/API behavior.
+	validateConfig func(configDir, candidate string) error
+	reloadConfig   func() error
 }
 
 func New(cfg Config) (*App, error) {
