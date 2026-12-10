@@ -36,8 +36,12 @@ func TestCreateProxyRejectsUnmarshalableExtra(t *testing.T) {
 		t.Fatal("CreateProxy accepted unmarshalable extra config")
 	}
 	var count int
-	if err := store.db.QueryRow("SELECT COUNT(*) FROM proxies").Scan(&count); err != nil { t.Fatal(err) }
-	if count != 0 { t.Fatalf("invalid proxy was persisted: count=%d", count) }
+	if err := store.db.QueryRow("SELECT COUNT(*) FROM proxies").Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Fatalf("invalid proxy was persisted: count=%d", count)
+	}
 }
 
 func TestUpdateAndDeleteProxyReportMissingRows(t *testing.T) {
@@ -50,6 +54,10 @@ func TestUpdateAndDeleteProxyReportMissingRows(t *testing.T) {
 		ID: 999, Name: "missing", Mode: "proxy", Type: "socks5", Server: "192.0.2.3",
 		Port: 1080, SourceCIDR: "0.0.0.0/0", Enabled: true, Extra: map[string]any{},
 	}
-	if err := store.UpdateProxy(p); err != sql.ErrNoRows { t.Fatalf("UpdateProxy error = %v, want sql.ErrNoRows", err) }
-	if err := store.DeleteProxy(999); err != sql.ErrNoRows { t.Fatalf("DeleteProxy error = %v, want sql.ErrNoRows", err) }
+	if err := store.UpdateProxy(p); err != sql.ErrNoRows {
+		t.Fatalf("UpdateProxy error = %v, want sql.ErrNoRows", err)
+	}
+	if err := store.DeleteProxy(999); err != sql.ErrNoRows {
+		t.Fatalf("DeleteProxy error = %v, want sql.ErrNoRows", err)
+	}
 }
