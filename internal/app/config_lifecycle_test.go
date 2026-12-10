@@ -61,7 +61,7 @@ func TestPublishValidationFailurePreservesCurrentConfig(t *testing.T) {
 	const oldConfig = "mixed-port: 7891\n"
 	writeLifecycleConfig(t, configPath, oldConfig)
 
-	if _, err := app.Publish(); !errors.Is(err, validationErr) {
+	if err := app.Publish(); !errors.Is(err, validationErr) {
 		t.Fatalf("Publish() error = %v, want validation error", err)
 	}
 	if got := readLifecycleConfig(t, configPath); got != oldConfig {
@@ -84,7 +84,7 @@ func TestPublishReloadFailureRestoresAndReloadsPreviousConfig(t *testing.T) {
 	const oldConfig = "mixed-port: 7891\n"
 	writeLifecycleConfig(t, configPath, oldConfig)
 
-	_, err := app.Publish()
+	err := app.Publish()
 	if err == nil || !strings.Contains(err.Error(), "已恢复旧配置") {
 		t.Fatalf("Publish() error = %v, want restored-config error", err)
 	}
@@ -102,7 +102,7 @@ func TestPublishReloadFailureWithoutPreviousConfigRemovesCandidate(t *testing.T)
 		calls++
 		return errors.New("mihomo unavailable")
 	})
-	if _, err := app.Publish(); err == nil || !strings.Contains(err.Error(), "不存在旧配置可恢复") {
+	if err := app.Publish(); err == nil || !strings.Contains(err.Error(), "不存在旧配置可恢复") {
 		t.Fatalf("Publish() error = %v, want no-previous-config error", err)
 	}
 	if _, err := os.Stat(configPath); !os.IsNotExist(err) {
@@ -114,19 +114,12 @@ func TestPublishReloadFailureWithoutPreviousConfigRemovesCandidate(t *testing.T)
 }
 
 func TestPublishDoesNotPersistConfigHistoryOrYAMLSnapshots(t *testing.T) {
-	app, store, configPath := newConfigLifecycleTestApp(t, nil, func() error { return nil })
-	if _, err := app.Publish(); err != nil {
+	app, _, configPath := newConfigLifecycleTestApp(t, nil, func() error { return nil })
+	if err := app.Publish(); err != nil {
 		t.Fatalf("Publish() failed: %v", err)
 	}
 	if _, err := os.Stat(configPath); err != nil {
 		t.Fatalf("published config missing: %v", err)
-	}
-	var count int
-	if err := store.db.QueryRow("SELECT count(*) FROM config_versions").Scan(&count); err != nil {
-		t.Fatal(err)
-	}
-	if count != 0 {
-		t.Fatalf("publishing config must not persist history; found %d rows", count)
 	}
 	if _, err := os.Stat(app.cfg.BackupDir); !os.IsNotExist(err) {
 		t.Fatalf("publishing config must not create YAML history backup directory; stat err=%v", err)
