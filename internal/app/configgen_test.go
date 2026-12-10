@@ -285,3 +285,46 @@ func TestReloadPublishedConfigPropagatesInjectedFailure(t *testing.T) {
 		t.Fatalf("expected injected reload error %v, got %v", want, err)
 	}
 }
+
+
+func TestParseCustomDNSUpstreamsAcceptsDoHAndDoT(t *testing.T) {
+	got, err := parseCustomDNSUpstreams("https://dns.example/dns-query\ntls://1.1.1.1")
+	if err != nil { t.Fatal(err) }
+	if len(got) != 2 || got[0] != "https://dns.example/dns-query#S5M_DNS_EGRESS" ||
+		got[1] != "tls://1.1.1.1#S5M_DNS_EGRESS" {
+		t.Fatalf("unexpected parsed DNS upstreams: %#v", got)
+	}
+}
+
+func TestParseCustomDNSUpstreamsRejectsInsecureOrMalformedServers(t *testing.T) {
+	for _, input := range []string{
+		"8.8.8.8",
+		"udp://8.8.8.8",
+		"https://user:pass@dns.example/dns-query",
+		"https://dns.example/dns-query?token=x",
+		"tls://dns.example/dns-query",
+		"file:///etc/passwd",
+	} {
+		if _, err := parseCustomDNSUpstreams(input); err == nil {
+			t.Errorf("expected invalid upstream %q to be rejected", input)
+		}
+	}
+}
+
+func TestBuildConfigUsesCustomDNSForPrimaryAndFallback(t *testing.T) {
+	config, err := buildConfigFromProxiesWithDNS(nil, "test-secret",
+		"https://dns.example/dns-query\ntls://1.1.1.1")
+	if err != nil { t.Fatal(err) }
+	for _, want := range []string{
+		"https://dns.example/dns-query#S5M_DNS_EGRESS",
+		"tls://1.1.1.1#S5M_DNS_EGRESS",
+	} {
+		if strings.Count(config, want) != 2 {
+			t.Fatalf("custom upstream %q must be used in nameserver and fallback; config:\n%s", want, config)
+		}
+	}
+	if strings.Contains(config, "https://dns.alidns.com/dns-query") ||
+		strings.Contains(config, "https://dns.cloudflare.com/dns-query") {
+		t.Fatal("custom DNS configuration must replace built-in upstreams")
+	}
+}
