@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
 	_ "modernc.org/sqlite"
 )
 
@@ -21,15 +22,15 @@ type User struct {
 }
 
 type Proxy struct {
-	ID          int64          `json:"id"`
-	Name        string         `json:"name"`
-	Mode        string         `json:"mode"`
-	Type        string         `json:"type"`
-	Server      string         `json:"server"`
-	Port        int            `json:"port"`
-	SourceCIDR  string         `json:"source_cidr"`
-	Extra       map[string]any `json:"extra"`
-	Enabled     bool           `json:"enabled"`
+	ID         int64          `json:"id"`
+	Name       string         `json:"name"`
+	Mode       string         `json:"mode"`
+	Type       string         `json:"type"`
+	Server     string         `json:"server"`
+	Port       int            `json:"port"`
+	SourceCIDR string         `json:"source_cidr"`
+	Extra      map[string]any `json:"extra"`
+	Enabled    bool           `json:"enabled"`
 }
 
 type ConfigVersion struct {
@@ -123,13 +124,24 @@ CREATE INDEX IF NOT EXISTS idx_cv_version ON config_versions(version DESC);
 	}
 	// Remove obsolete Agent-only data while preserving local proxy inventory and admin accounts.
 	var machineCodeColumn int
-	if err := s.db.QueryRow("SELECT count(*) FROM pragma_table_info('proxies') WHERE name='machine_code'").Scan(&machineCodeColumn); err != nil { return err }
-	if machineCodeColumn > 0 { if _, err := s.db.Exec("ALTER TABLE proxies DROP COLUMN machine_code"); err != nil { return fmt.Errorf("remove legacy proxy machine_code column: %w", err) } }
-	if _, err := s.db.Exec(`DROP TABLE IF EXISTS node_configs`); err != nil { return err }
-	if _, err := s.db.Exec(`DROP TABLE IF EXISTS instances`); err != nil { return err }
-	if _, err := s.db.Exec(`DELETE FROM settings WHERE key='agent_token' OR key LIKE 'agent_%'`); err != nil { return err }
+	if err := s.db.QueryRow("SELECT count(*) FROM pragma_table_info('proxies') WHERE name='machine_code'").Scan(&machineCodeColumn); err != nil {
+		return err
+	}
+	if machineCodeColumn > 0 {
+		if _, err := s.db.Exec("ALTER TABLE proxies DROP COLUMN machine_code"); err != nil {
+			return fmt.Errorf("remove legacy proxy machine_code column: %w", err)
+		}
+	}
+	if _, err := s.db.Exec(`DROP TABLE IF EXISTS node_configs`); err != nil {
+		return err
+	}
+	if _, err := s.db.Exec(`DROP TABLE IF EXISTS instances`); err != nil {
+		return err
+	}
+	if _, err := s.db.Exec(`DELETE FROM settings WHERE key='agent_token' OR key LIKE 'agent_%'`); err != nil {
+		return err
+	}
 	return nil
-
 }
 
 func (s *Store) GetSettings() (map[string]string, error) {
@@ -141,9 +153,13 @@ func (s *Store) GetSettings() (map[string]string, error) {
 	res := make(map[string]string)
 	for rows.Next() {
 		var k, v string
-		if err := rows.Scan(&k, &v); err == nil {
-			res[k] = v
+		if err := rows.Scan(&k, &v); err != nil {
+			return nil, fmt.Errorf("scan setting row: %w", err)
 		}
+		res[k] = v
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate settings: %w", err)
 	}
 	return res, nil
 }
@@ -210,12 +226,6 @@ func (s *Store) UpdatePassword(id int64, hash string) error {
 	return err
 }
 
-
-
-
-
-
-
 func (s *Store) ListProxies() ([]Proxy, error) {
 	rows, err := s.db.Query(`SELECT id,name,mode,type,server,port,source_cidr,config_json,enabled FROM proxies ORDER BY id`)
 	if err != nil {
@@ -232,31 +242,65 @@ func (s *Store) ListProxies() ([]Proxy, error) {
 		}
 		p.Enabled = en == 1
 		p.Extra = map[string]any{}
-		_ = json.Unmarshal([]byte(extra), &p.Extra)
+		if err := json.Unmarshal([]byte(extra), &p.Extra); err != nil {
+			return nil, fmt.Errorf("decode proxy %d extra config: %w", p.ID, err)
+		}
 		out = append(out, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate proxies: %w", err)
 	}
 	return out, nil
 }
 
 func (s *Store) CreateProxy(p *Proxy) error {
-	extra, _ := json.Marshal(p.Extra)
+	extra, err := json.Marshal(p.Extra)
+	if err != nil {
+		return fmt.Errorf("encode proxy extra config: %w", err)
+	}
 	res, err := s.db.Exec(`INSERT INTO proxies(name,mode,type,server,port,source_cidr,config_json,enabled) VALUES(?,?,?,?,?,?,?,?)`, p.Name, p.Mode, p.Type, p.Server, p.Port, p.SourceCIDR, string(extra), b2i(p.Enabled))
 	if err != nil {
 		return err
 	}
-	p.ID, _ = res.LastInsertId()
+	p.ID, err = res.LastInsertId()
+	if err != nil {
+		return fmt.Errorf("read created proxy ID: %w", err)
+	}
 	return nil
 }
 
 func (s *Store) UpdateProxy(p *Proxy) error {
-	extra, _ := json.Marshal(p.Extra)
-	_, err := s.db.Exec(`UPDATE proxies SET name=?,mode=?,type=?,server=?,port=?,source_cidr=?,config_json=?,enabled=? WHERE id=?`, p.Name, p.Mode, p.Type, p.Server, p.Port, p.SourceCIDR, string(extra), b2i(p.Enabled), p.ID)
-	return err
+	extra, err := json.Marshal(p.Extra)
+	if err != nil {
+		return fmt.Errorf("encode proxy extra config: %w", err)
+	}
+	result, err := s.db.Exec(`UPDATE proxies SET name=?,mode=?,type=?,server=?,port=?,source_cidr=?,config_json=?,enabled=? WHERE id=?`, p.Name, p.Mode, p.Type, p.Server, p.Port, p.SourceCIDR, string(extra), b2i(p.Enabled), p.ID)
+	if err != nil {
+		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("read updated proxy row count: %w", err)
+	}
+	if affected == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
 }
 
 func (s *Store) DeleteProxy(id int64) error {
-	_, err := s.db.Exec(`DELETE FROM proxies WHERE id=?`, id)
-	return err
+	result, err := s.db.Exec(`DELETE FROM proxies WHERE id=?`, id)
+	if err != nil {
+		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("read deleted proxy row count: %w", err)
+	}
+	if affected == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
 }
 
 func (s *Store) NextVersion() (int, error) {
@@ -317,7 +361,3 @@ func (s *Store) DeleteSettings(keys []string) error {
 	}
 	return tx.Commit()
 }
-
-
-
-
