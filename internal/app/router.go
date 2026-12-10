@@ -95,14 +95,14 @@ func (a *App) Router(static fs.FS) http.Handler {
 	mux.HandleFunc("GET /api/v1/subscribe", a.handleSubscribe)
 
 	authed := map[string]http.HandlerFunc{
-		"GET /api/v1/auth/me":                   a.handleMe,
-		"PUT /api/v1/auth/password":             a.handlePassword,
-		"GET /api/v1/settings":                  a.handleGetSettings,
-		"PUT /api/v1/settings":                  a.handleUpdateSettings,
+		"GET /api/v1/auth/me":                    a.handleMe,
+		"PUT /api/v1/auth/password":              a.handlePassword,
+		"GET /api/v1/settings":                   a.handleGetSettings,
+		"PUT /api/v1/settings":                   a.handleUpdateSettings,
 		"POST /api/v1/subscription/token/rotate": a.handleRotateSubscriptionToken,
-		"GET /api/v1/proxies":                   a.handleListProxies,
-		"POST /api/v1/proxies":                  a.handleCreateProxy,
-		"POST /api/v1/proxies/import":           a.handleImportProxies,
+		"GET /api/v1/proxies":                    a.handleListProxies,
+		"POST /api/v1/proxies":                   a.handleCreateProxy,
+		"POST /api/v1/proxies/import":            a.handleImportProxies,
 		"PUT /api/v1/proxies/{id}":              a.handleUpdateProxy,
 		"DELETE /api/v1/proxies/{id}":           a.handleDeleteProxy,
 		"GET /api/v1/config/preview":            a.handlePreview,
