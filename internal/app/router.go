@@ -76,8 +76,6 @@ func (a *App) Router(static fs.FS) http.Handler {
 		"GET /api/v1/config/preview":        a.handlePreview,
 		"POST /api/v1/config/save":          a.handleSaveConfig,
 		"POST /api/v1/config/publish":       a.handlePublish,
-		"GET /api/v1/config/versions":       a.handleVersions,
-		"POST /api/v1/config/rollback":      a.handleRollback,
 		"GET /api/v1/monitor/overview":      a.handleOverview,
 		"GET /api/v1/monitor/traffic":       a.handleMonitorTraffic,
 
