@@ -389,12 +389,21 @@ func (a *App) handleMonitorTraffic(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadGateway, fmt.Sprintf("Mihomo connections API 返回 HTTP %d", resp.StatusCode))
 		return
 	}
-	var data struct {
-		DownloadTotal *uint64  `json:"downloadTotal"`
-		UploadTotal   *uint64  `json:"uploadTotal"`
-		Connections   *[]any   `json:"connections"`
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, (1<<20)+1))
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, "读取 Mihomo 流量监控响应失败")
+		return
 	}
-	dec := json.NewDecoder(io.LimitReader(resp.Body, 1<<20))
+	if len(raw) > 1<<20 {
+		writeErr(w, http.StatusBadGateway, "Mihomo 流量监控响应超过 1 MiB 限制")
+		return
+	}
+	var data struct {
+		DownloadTotal *uint64 `json:"downloadTotal"`
+		UploadTotal   *uint64 `json:"uploadTotal"`
+		Connections   *[]any  `json:"connections"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
 	if err := dec.Decode(&data); err != nil {
 		writeErr(w, http.StatusBadGateway, "Mihomo 流量监控返回无效 JSON")
 		return
