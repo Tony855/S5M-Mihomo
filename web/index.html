@@ -35,11 +35,6 @@
   .card-panel { background: var(--card); border-radius: 10px; padding: 20px; margin-bottom: 20px; box-shadow: 0 2px 10px rgba(0,0,0,0.03); border: 1px solid var(--border); }
   .card-title { font-size: 16px; font-weight: bold; margin-bottom: 15px; padding-bottom: 10px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
 
-  .agent-item { background: #f8fafc; border: 1px solid var(--border); border-radius: 8px; padding: 15px; margin-bottom: 15px; }
-  .agent-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 8px; }
-  .agent-code { font-weight: bold; font-family: monospace; color: var(--brand); word-break: break-all; }
-  .agent-token { background: #e2e8f0; padding: 10px; border-radius: 6px; font-family: monospace; font-size: 13px; color: var(--sub); word-break: break-all; }
-
   .el-button--primary { background: var(--brand); border-color: var(--brand); }
   .el-button--primary:hover { background: #2563eb; border-color: #2563eb; }
 
@@ -262,28 +257,12 @@
         </div>
         <div class="card-panel">
           <div class="card-title">备份与恢复</div>
-          <p style="color:var(--sub);font-size:12px;">备份为 SQLite 一致性快照。恢复前系统会自动保存当前数据库；上传文件最大 128 MiB。恢复会替换管理员、代理、设置和配置历史。</p>
+          <p style="color:var(--sub);font-size:12px;">备份为 SQLite 一致性快照。恢复前系统会自动保存当前数据库；上传文件最大 128 MiB。恢复会替换管理员、代理和设置。</p>
           <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
             <el-button type="primary" @click="downloadBackup" :loading="backupBusy">下载数据库备份</el-button>
             <input type="file" accept=".db,.sqlite,.sqlite3,application/octet-stream" @change="onRestoreFile" />
             <el-button type="warning" @click="restoreBackup" :loading="restoreBusy" :disabled="!restoreFile">验证并恢复备份</el-button>
           </div>
-        </div>
-        <div class="card-panel">
-          <div class="card-title">配置版本历史</div>
-          <div style="margin-bottom:10px;"><el-button size="small" @click="loadVersions">刷新版本</el-button></div>
-          <el-table :data="configVersions" stripe style="width:100%">
-            <el-table-column prop="version" label="版本" width="90"></el-table-column>
-            <el-table-column prop="status" label="状态" width="110"></el-table-column>
-            <el-table-column prop="sha256" label="SHA256" min-width="180"></el-table-column>
-            <el-table-column prop="created_at" label="创建时间" min-width="170"></el-table-column>
-            <el-table-column label="操作" width="110">
-              <template #default="scope">
-                <el-button size="small" type="warning" @click="rollbackVersion(scope.row)">回滚</el-button>
-              </template>
-            </el-table-column>
-          </el-table>
-          <p v-if="!configVersions.length" style="color:var(--sub);font-size:12px;">暂无已保存的配置版本。</p>
         </div>
         <div class="card-panel">
           <div class="card-title">管理员密码</div>
@@ -328,7 +307,6 @@ createApp({
     const savingDNSUpstreams = ref(false);
     const publishing = ref(false);
     const logsText = ref('');
-    const configVersions = ref([]);
     const backupBusy = ref(false);
     const restoreBusy = ref(false);
     const restoreFile = ref(null);
@@ -679,17 +657,8 @@ const safeCopy = async (text) => {
       } catch (e) { showMsg(e.message || '读取日志失败', 'error'); }
     };
 
-    const loadVersions = async () => {
-      try {
-        const res = await api('/api/v1/config/versions?t=' + Date.now());
-        const data = await res.json().catch(() => []);
-        if (!res.ok) throw new Error(await parseErr(res));
-        configVersions.value = Array.isArray(data) ? data : [];
-      } catch (e) { showMsg(e.message || '读取配置版本失败', 'error'); }
-    };
-
     const loadSystem = async () => {
-      await Promise.all([loadLogs(), loadVersions()]);
+      await loadLogs();
     };
 
     const downloadBackup = async () => {
@@ -731,21 +700,6 @@ const safeCopy = async (text) => {
         await loadProxies();
       } catch (e) { showMsg(e.message || '恢复失败', 'error'); }
       finally { restoreBusy.value = false; }
-    };
-
-    const rollbackVersion = async (row) => {
-      if (!row || !row.version) return;
-      if (!window.confirm('确定回滚到配置版本 #' + row.version + '？该版本配置将写回并重新加载 Mihomo。')) return;
-      try {
-        const res = await api('/api/v1/config/rollback', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ version: row.version })
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok || data.ok !== true) throw new Error(data.message || data.error || '回滚失败');
-        showMsg(data.message || '回滚成功', 'success');
-        await Promise.all([loadVersions(), loadConfig()]);
-      } catch (e) { showMsg(e.message || '回滚失败', 'error'); }
     };
 
     const changePassword = async () => {
@@ -805,8 +759,8 @@ const safeCopy = async (text) => {
       switchPage, doLogin, logout,
       loadProxies, openCreateProxy, openEditProxy, saveProxy, deleteProxy, importProxies, handleFileUpload,
       loadSettings, loadConfig, publishConfig, safeCopy, rotateSubscriptionToken,
-      logsText, configVersions, backupBusy, restoreBusy, restoreFile, passwordBusy, passwordForm,
-      loadLogs, loadVersions, downloadBackup, onRestoreFile, restoreBackup, rollbackVersion, changePassword,
+      logsText, backupBusy, restoreBusy, restoreFile, passwordBusy, passwordForm,
+      loadLogs, downloadBackup, onRestoreFile, restoreBackup, changePassword,
       fmtBytes, fmtSpeed
     };
   }
