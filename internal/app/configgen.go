@@ -184,7 +184,7 @@ func parseCustomDNSUpstreams(raw string) ([]string, error) {
 		}
 		if u.Scheme == "tls" && u.Path != "" { return nil, fmt.Errorf("DoT 地址不能包含路径：%q", server) }
 		if u.Scheme == "https" && u.Path == "" { u.Path = "/dns-query"; server = u.String() }
-		if !seen[server] { seen[server] = true; servers = append(servers, server) }
+		server += "#S5M_DNS_EGRESS"\n\t\tif !seen[server] { seen[server] = true; servers = append(servers, server) }
 	}
 	return servers, nil
 }
@@ -333,7 +333,7 @@ func buildConfigFromProxiesWithDNS(proxies []Proxy, secret, customDNS string) (s
 		dnsServers = []string{"https://dns.alidns.com/dns-query#S5M_DNS_EGRESS", "https://doh.pub/dns-query#S5M_DNS_EGRESS"}
 	}
 	fallbackServers := []string{"https://dns.cloudflare.com/dns-query#S5M_DNS_EGRESS", "https://dns.google/dns-query#S5M_DNS_EGRESS"}
-	if len(parseCustomDNSUpstreams(customDNS)) > 0 { fallbackServers = append([]string(nil), dnsServers...) }
+	if len(dnsServers) > 0 && strings.TrimSpace(customDNS) != "" { fallbackServers = append([]string(nil), dnsServers...) }
 	dnsYAML, err := yaml.Marshal(dnsServers)
 	if err != nil { return "", err }
 	fallbackYAML, err := yaml.Marshal(fallbackServers)
