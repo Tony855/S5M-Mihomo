@@ -244,7 +244,6 @@ func TestBuildConfigRejectsReservedDNSEgressGroupName(t *testing.T) {
 	}
 }
 
-
 func TestValidateMihomoCandidateUsesInjectedValidator(t *testing.T) {
 	a := &App{cfg: Config{validateConfig: func(configDir, candidate string) error {
 		if configDir != "/tmp/s5m-config" || candidate != "/tmp/s5m-config/candidate.yaml" {
@@ -259,7 +258,7 @@ func TestValidateMihomoCandidateUsesInjectedValidator(t *testing.T) {
 
 func TestValidateMihomoCandidatePropagatesInjectedFailure(t *testing.T) {
 	want := os.ErrPermission
-	a := &App{cfg: Config{validateConfig: func(string, string) error { return want }}
+	a := &App{cfg: Config{validateConfig: func(string, string) error { return want }}}
 	if err := a.validateMihomoCandidate("/tmp", "/tmp/candidate.yaml"); err != want {
 		t.Fatalf("expected injected validation error %v, got %v", want, err)
 	}
@@ -281,7 +280,7 @@ func TestReloadPublishedConfigUsesInjectedReloader(t *testing.T) {
 
 func TestReloadPublishedConfigPropagatesInjectedFailure(t *testing.T) {
 	want := os.ErrClosed
-	a := &App{cfg: Config{reloadConfig: func() error { return want }}
+	a := &App{cfg: Config{reloadConfig: func() error { return want }}}
 	if err := a.reloadPublishedConfig(); err != want {
 		t.Fatalf("expected injected reload error %v, got %v", want, err)
 	}
