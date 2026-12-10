@@ -17,9 +17,9 @@ func TestGetSettingsRedactsInternalSecrets(t *testing.T) {
 
 	public := map[string]string{"theme": "dark", "tun_enable": "false"}
 	secrets := map[string]string{
-		"jwt_secret": "jwt-value-must-not-leak",
+		"jwt_secret":               "jwt-value-must-not-leak",
 		"mihomo_secret_controller": "mihomo-value-must-not-leak",
-		"sub_token": "subscription-value-must-not-leak",
+		"sub_token":                "subscription-value-must-not-leak",
 	}
 	all := make(map[string]string, len(public)+len(secrets))
 	for key, value := range public {
