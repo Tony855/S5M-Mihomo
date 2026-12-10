@@ -141,9 +141,13 @@ func (s *Store) GetSettings() (map[string]string, error) {
 	res := make(map[string]string)
 	for rows.Next() {
 		var k, v string
-		if err := rows.Scan(&k, &v); err == nil {
-			res[k] = v
+		if err := rows.Scan(&k, &v); err != nil {
+			return nil, fmt.Errorf("scan setting row: %w", err)
 		}
+		res[k] = v
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate settings: %w", err)
 	}
 	return res, nil
 }
@@ -232,31 +236,65 @@ func (s *Store) ListProxies() ([]Proxy, error) {
 		}
 		p.Enabled = en == 1
 		p.Extra = map[string]any{}
-		_ = json.Unmarshal([]byte(extra), &p.Extra)
+		if err := json.Unmarshal([]byte(extra), &p.Extra); err != nil {
+			return nil, fmt.Errorf("decode proxy %d extra config: %w", p.ID, err)
+		}
 		out = append(out, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate proxies: %w", err)
 	}
 	return out, nil
 }
 
 func (s *Store) CreateProxy(p *Proxy) error {
-	extra, _ := json.Marshal(p.Extra)
+	extra, err := json.Marshal(p.Extra)
+	if err != nil {
+		return fmt.Errorf("encode proxy extra config: %w", err)
+	}
 	res, err := s.db.Exec(`INSERT INTO proxies(name,mode,type,server,port,source_cidr,config_json,enabled) VALUES(?,?,?,?,?,?,?,?)`, p.Name, p.Mode, p.Type, p.Server, p.Port, p.SourceCIDR, string(extra), b2i(p.Enabled))
 	if err != nil {
 		return err
 	}
-	p.ID, _ = res.LastInsertId()
+	p.ID, err = res.LastInsertId()
+	if err != nil {
+		return fmt.Errorf("read created proxy ID: %w", err)
+	}
 	return nil
 }
 
 func (s *Store) UpdateProxy(p *Proxy) error {
-	extra, _ := json.Marshal(p.Extra)
-	_, err := s.db.Exec(`UPDATE proxies SET name=?,mode=?,type=?,server=?,port=?,source_cidr=?,config_json=?,enabled=? WHERE id=?`, p.Name, p.Mode, p.Type, p.Server, p.Port, p.SourceCIDR, string(extra), b2i(p.Enabled), p.ID)
-	return err
+	extra, err := json.Marshal(p.Extra)
+	if err != nil {
+		return fmt.Errorf("encode proxy extra config: %w", err)
+	}
+	result, err := s.db.Exec(`UPDATE proxies SET name=?,mode=?,type=?,server=?,port=?,source_cidr=?,config_json=?,enabled=? WHERE id=?`, p.Name, p.Mode, p.Type, p.Server, p.Port, p.SourceCIDR, string(extra), b2i(p.Enabled), p.ID)
+	if err != nil {
+		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("read updated proxy row count: %w", err)
+	}
+	if affected == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
 }
 
 func (s *Store) DeleteProxy(id int64) error {
-	_, err := s.db.Exec(`DELETE FROM proxies WHERE id=?`, id)
-	return err
+	result, err := s.db.Exec(`DELETE FROM proxies WHERE id=?`, id)
+	if err != nil {
+		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("read deleted proxy row count: %w", err)
+	}
+	if affected == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
 }
 
 func (s *Store) NextVersion() (int, error) {
