@@ -13,6 +13,9 @@ import (
 func newConfigLifecycleTestApp(t *testing.T, validate func(string, string) error, reload func() error) (*App, *Store, string) {
 	t.Helper()
 	root := t.TempDir()
+	if validate == nil {
+		validate = func(string, string) error { return nil }
+	}
 	store, err := OpenStore(filepath.Join(root, "s5m.db"))
 	if err != nil {
 		t.Fatal(err)
