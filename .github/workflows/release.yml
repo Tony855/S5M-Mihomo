@@ -126,14 +126,31 @@ jobs:
             > release-manifest.json
           sha256sum -c SHA256SUMS
 
-      - name: Create draft Release and upload assets
+      - name: Create or resume draft Release and upload assets
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          gh release create "$TAG" dist/*.tar dist/SHA256SUMS dist/release-manifest.json \
-            --draft --verify-tag --title "S5M-Mihomo $TAG" --generate-notes
+          if gh release view "$TAG" --json isDraft --jq '.isDraft' > release-draft-state.txt 2>/dev/null; then
+            if [ "$(cat release-draft-state.txt)" = "false" ]; then
+              echo "Release $TAG is already published; leaving immutable release assets unchanged."
+              exit 0
+            fi
+          else
+            gh release create "$TAG" --draft --verify-tag --title "S5M-Mihomo $TAG" --generate-notes
+          fi
+          gh release upload "$TAG" dist/*.tar dist/SHA256SUMS dist/release-manifest.json --clobber
+
+      - name: Verify all Release assets before publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          assets="$(gh release view "$TAG" --json assets --jq '[.assets[].name] | sort | join("\n")')"
+          expected="$(printf '%s\n' "SHA256SUMS" "release-manifest.json" "s5m-mihomo-$TAG-linux-amd64.tar" "s5m-mihomo-$TAG-linux-arm64.tar" | sort)"
+          test "$assets" = "$expected"
 
       - name: Publish Release after all assets are uploaded
         env:
