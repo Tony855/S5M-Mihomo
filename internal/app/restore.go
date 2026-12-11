@@ -106,11 +106,11 @@ func validateBackupDatabase(path string) error {
 	foreignKeyRows.Close()
 
 	var adminCount int
-	if err := db.QueryRow("SELECT COUNT(*) FROM users").Scan(&adminCount); err != nil {
+	if err := db.QueryRow("SELECT COUNT(*) FROM users WHERE lower(trim(role)) = 'admin' AND enabled = 1").Scan(&adminCount); err != nil {
 		return fmt.Errorf("检查管理员账户失败: %w", err)
 	}
 	if adminCount == 0 {
-		return errors.New("备份数据库没有管理员账户，拒绝恢复")
+		return errors.New("备份数据库没有启用的管理员账户，拒绝恢复")
 	}
 	return nil
 }
