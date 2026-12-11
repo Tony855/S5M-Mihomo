@@ -2,7 +2,7 @@
 # S5M-Mihomo Installation, Deployment & Configuration Guide
 
 > 适用项目 / Project: `Tony855/S5M-Mihomo`  
-> 镜像 / Image: `ghcr.io/tony855/s5m-mihomo:latest`  
+> 镜像 / Image: 从 GitHub Releases 下载对应架构的 Docker TAR 并本地导入 / Download the architecture-matched Docker TAR from GitHub Releases and load it locally  
 > 支持架构 / Architectures: `linux/amd64`, `linux/arm64`  
 > 数据目录 / Persistent data: `/data`  
 > 本文以仓库当前 `main` 分支的 Compose 与 RouterOS 示例为准。执行前请先核对目标版本的配置。  
@@ -96,7 +96,7 @@ sudo chown "$USER":"$USER" /opt/s5m-mihomo
 cd /opt/s5m-mihomo
 ```
 
-Download or copy the repository's `docker-compose.yml` into this directory. Do not replace it with an unrelated Compose example. The deployment directory should contain:
+Download or copy the `docker-compose.yml` from the same release tag into this directory. Download the matching architecture TAR from GitHub Releases, verify its SHA256, and import it with `docker load`. Do not replace it with an unrelated Compose example. The deployment directory should contain:
 
 下载或复制仓库中的 `docker-compose.yml` 到该目录。不要用其他项目的 Compose 文件替代。目录结构示例：
 
@@ -113,6 +113,7 @@ Generate a strong unique password and export it in the current shell:
 生成强度足够且唯一的密码，并在当前 Shell 中导出：
 
 ```sh
+export S5M_IMAGE_TAG='vX.Y.Z'
 export S5M_ADMIN_PASSWORD='REPLACE_WITH_A_UNIQUE_PASSWORD_12+'
 ```
 
@@ -124,8 +125,7 @@ Compose 文件强制要求提供 `S5M_ADMIN_PASSWORD`，没有内置默认密码
 
 ```sh
 docker compose config
-docker compose pull
-docker compose up -d
+docker compose up -d --pull never
 docker compose ps
 docker compose logs --tail=100 s5m-mihomo
 ```
@@ -166,7 +166,7 @@ For example, to bind the UI to one trusted LAN interface only:
 
 ```sh
 export S5M_WEB_BIND='192.168.10.20'
-docker compose up -d
+docker compose up -d --pull never
 ```
 
 Do not use `0.0.0.0` unless the host firewall strictly limits access. Bind proxy/DNS separately and only when required. Never publish port 9090.
@@ -348,7 +348,7 @@ Use a unique administrator password of at least 12 characters. RouterOS terminal
 /container/envs/add list=ENV_S5M key=MIHOMO_API value="http://127.0.0.1:9090"
 
 /container/mounts/add list=MOUNT_S5M src=disk1/s5m-mihomo/data dst=/data
-/container/config/set registry-url=https://ghcr.io tmpdir=disk1/tmp
+/container/config/set tmpdir=disk1/tmp
 ```
 
 Create the source directories on the selected disk first. The `/data` mount must be persistent and writable by the application after its initialization ownership migration.
@@ -358,7 +358,7 @@ Create the source directories on the selected disk first. The `/data` mount must
 ### 8.4 Create and start the container / 创建并启动容器
 
 ```routeros
-/container/add remote-image=tony855/s5m-mihomo:latest interface=veth-s5m root-dir=disk1/s5m-mihomo/root mountlists=MOUNT_S5M envlists=ENV_S5M name=s5m-mihomo start-on-boot=yes logging=yes
+/container/add file=disk1/s5m-mihomo/s5m-mihomo-arm64.tar interface=veth-s5m root-dir=disk1/s5m-mihomo/root mountlists=MOUNT_S5M envlists=ENV_S5M name=s5m-mihomo start-on-boot=yes logging=yes
 # Wait for /container/print to show the image is fully downloaded/extracted and status=stopped.\n/container/print\n/container/start [find where name="s5m-mihomo"]
 ```
 
@@ -402,18 +402,18 @@ Do not paste generic firewall drops into a live router without reviewing the com
 
 ### 8.7 RouterOS offline image import / RouterOS 离线导入镜像
 
-If the router cannot pull from GHCR, export an image on a Linux/desktop Docker host with the matching architecture:
+Download the matching architecture TAR from the GitHub Release. The image is distributed as an offline archive; no GHCR access or registry login is required:
 
-如果路由器无法从 GHCR 拉取镜像，可在 Linux/桌面 Docker 主机上按对应架构导出：
+从 GitHub Release 下载匹配架构的离线 TAR。镜像不依赖 GHCR，也不需要登录镜像仓库：
 
 ```sh
-docker pull --platform linux/arm64 ghcr.io/tony855/s5m-mihomo:latest
-docker save ghcr.io/tony855/s5m-mihomo:latest -o s5m-mihomo-arm64.tar
+docker load --input s5m-mihomo-vX.Y.Z-linux-arm64.tar
+# The Release archive contains the version-tagged local image s5m-mihomo:vX.Y.Z
 ```
 
-For x86 RouterOS, replace `linux/arm64` with `linux/amd64` and rename the archive accordingly. Upload the TAR to the router and create the container using its `file=` parameter instead of `remote-image=`. Ensure the platform matches the hardware.
+For x86 RouterOS, use the `linux-amd64` Release asset. Upload the matching TAR to the router and create the container using its `file=` parameter instead of `remote-image=`. Ensure the platform matches the hardware.
 
-x86 RouterOS 请将 `linux/arm64` 替换为 `linux/amd64`，并相应修改文件名。将 TAR 上传到路由器后，创建容器时使用 `file=` 参数代替 `remote-image=`。镜像平台必须与硬件一致。
+x86 RouterOS 请下载 `linux-amd64` Release 附件。将对应 TAR 上传到路由器后，创建容器时使用 `file=` 参数。镜像平台必须与硬件一致。
 
 ---
 
