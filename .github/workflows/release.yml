@@ -1,5 +1,5 @@
 name: Build offline Docker release
-run-name: Release ${{ inputs.version }} from ${{ inputs.version }}
+run-name: Release ${{ inputs.version }} from ${{ github.ref_name }}
 
 on:
   workflow_dispatch:
@@ -39,7 +39,7 @@ jobs:
           TAG: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          if ! [[ "$TAG" =~ ^v[0-9]+\\.[0-9]+\\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
             echo "Invalid version '$TAG'. Expected vMAJOR.MINOR.PATCH, optionally followed by a prerelease/build suffix." >&2
             exit 1
           fi
