@@ -233,7 +233,6 @@ func TestCreateProxyRejectsUnsupportedTypeWithoutPersistence(t *testing.T) {
 	}
 }
 
-
 func TestImportProxiesAllocatesUniqueNamesWhenSuffixesAlreadyExist(t *testing.T) {
 	store, err := OpenStore(t.TempDir() + "/s5m.db")
 	if err != nil {
@@ -259,7 +258,7 @@ func TestImportProxiesAllocatesUniqueNamesWhenSuffixesAlreadyExist(t *testing.T)
 	}
 	var result struct {
 		Success int `json:"success"`
-		Fail int `json:"fail"`
+		Fail    int `json:"fail"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &result); err != nil {
 		t.Fatal(err)
