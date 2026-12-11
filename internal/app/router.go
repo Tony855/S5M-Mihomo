@@ -67,12 +67,19 @@ func New(cfg Config) (*App, error) {
 }
 
 func (a *App) ensureAdmin() error {
-	n, err := a.store.CountUsers()
+	admins, err := a.store.CountEnabledAdmins()
 	if err != nil {
 		return err
 	}
-	if n > 0 {
+	if admins > 0 {
 		return nil
+	}
+	users, err := a.store.CountUsers()
+	if err != nil {
+		return err
+	}
+	if users > 0 {
+		return fmt.Errorf("database contains users but no enabled administrator; restore a valid backup or repair the administrator account")
 	}
 	pass := strings.TrimSpace(a.cfg.AdminPass)
 	if len(pass) < minAdminPasswordLength {

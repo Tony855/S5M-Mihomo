@@ -191,6 +191,12 @@ func (s *Store) CountUsers() (int, error) {
 	return n, err
 }
 
+func (s *Store) CountEnabledAdmins() (int, error) {
+	var n int
+	err := s.db.QueryRow(`SELECT COUNT(*) FROM users WHERE lower(trim(role)) = 'admin' AND enabled = 1`).Scan(&n)
+	return n, err
+}
+
 func (s *Store) CreateUser(username, hash, role string) error {
 	_, err := s.db.Exec(`INSERT INTO users(username,password_hash,role) VALUES(?,?,?)`, username, hash, role)
 	return err
