@@ -351,6 +351,22 @@ func buildConfigFromProxiesWithDNS(proxies []Proxy, secret, customDNS string) (s
 }
 
 // writeAtomicFile replaces path only after the complete file has been written and synced.
+func syncDirectory(dir string) error {
+	d, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	return d.Sync()
+}
+
+func (a *App) syncConfigDirectory(dir string) error {
+	if a.cfg.syncConfigDir != nil {
+		return a.cfg.syncConfigDir(dir)
+	}
+	return syncDirectory(dir)
+}
+
 func writeAtomicFile(path string, data []byte, mode os.FileMode) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -380,12 +396,7 @@ func writeAtomicFile(path string, data []byte, mode os.FileMode) error {
 	if err := os.Rename(tmpName, path); err != nil {
 		return err
 	}
-	d, err := os.Open(dir)
-	if err != nil {
-		return err
-	}
-	defer d.Close()
-	return d.Sync()
+	return syncDirectory(dir)
 }
 
 func (a *App) validateMihomoCandidate(configDir, candidate string) error {
@@ -457,12 +468,21 @@ func (a *App) Publish() error {
 			if err := os.Remove(a.cfg.ConfigPath); err != nil && !os.IsNotExist(err) {
 				return err
 			}
-			return nil
+			return a.syncConfigDirectory(configDir)
 		}
 		return writeAtomicFile(a.cfg.ConfigPath, oldConfig, 0o600)
 	}
 	if err := os.Rename(candidate, a.cfg.ConfigPath); err != nil {
 		return fmt.Errorf("替换配置文件失败: %w", err)
+	}
+	// Persist the directory entry before asking Mihomo to load the new file.
+	// If durability cannot be confirmed, restore the previous file and leave
+	// the currently running Mihomo process untouched.
+	if err := a.syncConfigDirectory(configDir); err != nil {
+		if restoreErr := restoreOld(); restoreErr != nil {
+			return fmt.Errorf("同步配置目录失败: %v；恢复旧配置失败: %w", err, restoreErr)
+		}
+		return fmt.Errorf("同步配置目录失败，已恢复旧配置文件: %w", err)
 	}
 	if err := a.reloadPublishedConfig(); err != nil {
 		if restoreErr := restoreOld(); restoreErr != nil {

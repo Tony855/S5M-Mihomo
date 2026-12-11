@@ -36,6 +36,7 @@ type Config struct {
 	// Optional test seams; nil keeps production Mihomo behavior unchanged.
 	validateConfig func(configDir, candidate string) error
 	reloadConfig   func() error
+	syncConfigDir  func(dir string) error
 }
 
 func env(k, def string) string {
