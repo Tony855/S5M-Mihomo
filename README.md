@@ -51,3 +51,10 @@ The login failure limiter uses the TCP peer address by default and ignores forwa
 
 ## Legacy DB migration
 On first startup the app removes Agent authorization settings, Agent-only tables, the old proxy `machine_code` column, and obsolete configuration-history data. Admin accounts, proxy entries, source CIDRs and supported runtime settings are preserved. Only the current active configuration is retained; published YAML history is not preserved. Back up `/data` before upgrading.
+
+
+## Installation and deployment manual / 安装部署手册
+
+See the detailed [Chinese-English installation, deployment and configuration guide](docs/INSTALL_DEPLOY_CONFIG_ZH_EN.md) for Linux Docker, optional Linux TUN, RouterOS VETH, DNS, reverse proxy, upgrades, backups and troubleshooting.
+
+详细的[中英文安装、部署与配置手册](docs/INSTALL_DEPLOY_CONFIG_ZH_EN.md)涵盖 Linux Docker、可选 Linux TUN、RouterOS VETH、DNS、反向代理、升级备份及故障排查。
