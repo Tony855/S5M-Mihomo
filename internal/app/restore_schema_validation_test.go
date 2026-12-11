@@ -91,3 +91,59 @@ func TestValidateBackupDatabaseRejectsDisabledAdmin(t *testing.T) {
 		t.Fatal("backup without an enabled admin must be rejected")
 	}
 }
+
+func TestValidateBackupDatabaseRejectsInvalidProxyRecords(t *testing.T) {
+	tests := []struct {
+		name  string
+		query string
+	}{
+		{name: "unsupported type", query: `UPDATE proxies SET type = 'hysteria2' WHERE name = 'node'`},
+		{name: "invalid port", query: `UPDATE proxies SET port = 70000 WHERE name = 'node'`},
+		{name: "invalid source CIDR", query: `UPDATE proxies SET source_cidr = '192.0.2.0/99' WHERE name = 'node'`},
+		{name: "malformed extra JSON", query: `UPDATE proxies SET config_json = '{' WHERE name = 'node'`},
+		{name: "non-object extra JSON", query: `UPDATE proxies SET config_json = '[]' WHERE name = 'node'`},
+		{name: "invalid enabled flag", query: `UPDATE proxies SET enabled = 2 WHERE name = 'node'`},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "invalid-proxy.db")
+			store, err := OpenStore(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer store.db.Close()
+			if err := store.CreateUser("admin", "hash", "admin"); err != nil {
+				t.Fatal(err)
+			}
+			proxy := &Proxy{Name: "node", Mode: "proxy", Type: "socks5", Server: "192.0.2.10", Port: 1080, SourceCIDR: "192.0.2.0/24", Extra: map[string]any{}, Enabled: true}
+			if err := store.CreateProxy(proxy); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := store.db.Exec(tc.query); err != nil {
+				t.Fatal(err)
+			}
+			if err := validateBackupDatabase(path); err == nil {
+				t.Fatal("backup with invalid proxy data must be rejected")
+			}
+		})
+	}
+}
+
+func TestValidateBackupDatabaseAcceptsValidProxyRecords(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "valid-proxy.db")
+	store, err := OpenStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+	if err := store.CreateUser("admin", "hash", "admin"); err != nil {
+		t.Fatal(err)
+	}
+	proxy := &Proxy{Name: "node", Mode: "proxy", Type: "socks5", Server: "192.0.2.10", Port: 1080, SourceCIDR: "192.0.2.0/24", Extra: map[string]any{"username": "alice"}, Enabled: true}
+	if err := store.CreateProxy(proxy); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateBackupDatabase(path); err != nil {
+		t.Fatalf("valid backup proxy record rejected: %v", err)
+	}
+}

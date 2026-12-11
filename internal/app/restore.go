@@ -2,6 +2,7 @@ package app
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -22,6 +23,38 @@ var requiredBackupColumns = map[string][]string{
 	"users":    {"id", "username", "password_hash", "role", "enabled"},
 	"proxies":  {"id", "name", "mode", "type", "server", "port", "source_cidr", "config_json", "enabled"},
 	"settings": {"key", "value"},
+}
+
+func validateBackupProxyRecords(db *sql.DB) error {
+	rows, err := db.Query(`SELECT id, name, mode, type, server, port, source_cidr, config_json, enabled FROM proxies ORDER BY id`)
+	if err != nil {
+		return fmt.Errorf("读取备份代理记录失败: %w", err)
+	}
+	defer rows.Close()
+
+	validator := &App{}
+	for rows.Next() {
+		var p Proxy
+		var extraJSON string
+		var enabled int
+		if err := rows.Scan(&p.ID, &p.Name, &p.Mode, &p.Type, &p.Server, &p.Port, &p.SourceCIDR, &extraJSON, &enabled); err != nil {
+			return fmt.Errorf("读取备份代理记录失败: %w", err)
+		}
+		if enabled != 0 && enabled != 1 {
+			return fmt.Errorf("备份代理 %d 的 enabled 值无效", p.ID)
+		}
+		if err := json.Unmarshal([]byte(extraJSON), &p.Extra); err != nil || p.Extra == nil {
+			return fmt.Errorf("备份代理 %d 的扩展配置不是有效 JSON 对象", p.ID)
+		}
+		p.Enabled = enabled == 1
+		if validationErr := validator.validateProxy(&p); validationErr != "" {
+			return fmt.Errorf("备份代理 %d 无效: %s", p.ID, validationErr)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("遍历备份代理记录失败: %w", err)
+	}
+	return nil
 }
 
 func sqliteFileURI(path string, readOnly bool) string {
@@ -111,6 +144,9 @@ func validateBackupDatabase(path string) error {
 	}
 	if adminCount == 0 {
 		return errors.New("备份数据库没有启用的管理员账户，拒绝恢复")
+	}
+	if err := validateBackupProxyRecords(db); err != nil {
+		return err
 	}
 	return nil
 }
