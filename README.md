@@ -15,7 +15,7 @@ Images are distributed as architecture-specific Docker TAR archives attached to 
 - SQLite, active config and backups persist under `/data`.
 
 ## Docker Compose
-Set a unique first-start password of at least 12 characters, then run:
+First download the matching `linux/amd64` or `linux/arm64` TAR from [GitHub Releases](https://github.com/Tony855/S5M-Mihomo/releases), verify its SHA256, and import it with `docker load`. Set `S5M_IMAGE_TAG` to the Release tag (for example `v1.0.0`) and a unique first-start password of at least 12 characters, then run:
 
 ```sh
 export S5M_IMAGE_TAG=vX.Y.Z
