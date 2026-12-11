@@ -692,13 +692,28 @@ func (a *App) handleImportProxies(w http.ResponseWriter, r *http.Request) {
 		if p.Extra == nil {
 			p.Extra = map[string]any{}
 		}
-		if err := a.store.CreateProxy(&p); err != nil {
-			// Preserve the imported endpoint while making duplicate names explicit.
-			p.Name = fmt.Sprintf("%s-%d", p.Name, i+1)
-			if err := a.store.CreateProxy(&p); err != nil {
-				failReasons = append(failReasons, fmt.Sprintf("第 %d 条保存失败", i+1))
-				continue
+		baseName := p.Name
+		inserted := false
+		for suffix := 1; suffix <= 501; suffix++ {
+			p.Name = baseName
+			if suffix > 1 {
+				p.Name = fmt.Sprintf("%s-%d", baseName, suffix)
 			}
+			created, err := a.store.CreateProxyIfNameAvailable(&p)
+			if err != nil {
+				failReasons = append(failReasons, fmt.Sprintf("第 %d 条保存失败：%v", i+1, err))
+				break
+			}
+			if created {
+				inserted = true
+				break
+			}
+		}
+		if !inserted {
+			if len(failReasons) == 0 || !strings.Contains(failReasons[len(failReasons)-1], fmt.Sprintf("第 %d 条", i+1)) {
+				failReasons = append(failReasons, fmt.Sprintf("第 %d 条失败：无法分配不重复的代理名称", i+1))
+			}
+			continue
 		}
 		successCount++
 	}
