@@ -1,6 +1,6 @@
 # RouterOS Container deployment
 
-This image runs as one RouterOS container connected through VETH. RouterOS supports ARM64 and x86 container images. This project publishes `linux/arm64` and `linux/amd64`; EN7562CT devices such as hEX Refresh are ARM32v5-only and are not supported.
+This image runs as one RouterOS container connected through VETH. RouterOS supports ARM64 and x86 container images. Download the matching `linux/arm64` or `linux/amd64` offline TAR from the project's GitHub Release; EN7562CT devices such as hEX Refresh are ARM32v5-only and are not supported. No GHCR registry login is required.
 
 ## Runtime profile
 - Keep Mihomo `tun.enable: false`. The image does not assume RouterOS passes `/dev/net/tun`, `CAP_NET_ADMIN`, or host route control.
@@ -26,8 +26,9 @@ Replace interface, address and password values for your LAN.
 /container/envs/add list=ENV_S5M key=MIHOMO_API value="http://127.0.0.1:9090"
 
 /container/mounts/add list=MOUNT_S5M src=disk1/s5m-mihomo/data dst=/data
-/container/config/set registry-url=https://ghcr.io tmpdir=disk1/tmp
-/container/add remote-image=tony855/s5m-mihomo:latest interface=veth-s5m root-dir=disk1/s5m-mihomo/root mountlists=MOUNT_S5M envlist=ENV_S5M name=s5m-mihomo start-on-boot=yes logging=yes
+/container/config/set tmpdir=disk1/tmp
+# Upload the matching Release TAR to disk1/s5m-mihomo/s5m-mihomo-arm64.tar first.
+/container/add file=disk1/s5m-mihomo/s5m-mihomo-arm64.tar interface=veth-s5m root-dir=disk1/s5m-mihomo/root mountlists=MOUNT_S5M envlists=ENV_S5M name=s5m-mihomo start-on-boot=yes logging=yes
 /container/start [find where name="s5m-mihomo"]
 
 /ip/firewall/nat/add chain=dstnat action=dst-nat dst-address=ROUTER_LAN_IP protocol=tcp dst-port=8080 to-addresses=172.31.255.2 to-ports=8081
@@ -73,11 +74,14 @@ These are example rules, not a complete firewall policy. Confirm the firewall pe
 **Limit:** blocking port 53 and 853 does not block DNS-over-HTTPS or DNS-over-QUIC carried over other ports (commonly TCP/UDP 443). Those transports cannot be reliably identified by port alone. A strict no-bypass policy needs an explicit egress allowlist or application-aware policy; do not describe port-53/853 filtering alone as complete DNS leak prevention. RouterOS hardware/version acceptance is still required.
 
 ## Offline image import
-```sh
-docker buildx build --platform linux/arm64 --output=type=docker -t s5m-mihomo:arm64 .
-docker save s5m-mihomo:arm64 -o s5m-mihomo-arm64.tar
-```
-For x86 RouterOS use `--platform linux/amd64`. Create the container with `file=disk1/s5m-mihomo-arm64.tar` instead of `remote-image=...`.
+
+1. Open [GitHub Releases](https://github.com/Tony855/S5M-Mihomo/releases).
+2. Download the TAR matching the router CPU architecture: `linux-arm64` or `linux-amd64`.
+3. Verify the Release `SHA256SUMS` on a trusted Linux/desktop computer before transferring the TAR.
+4. Upload the verified TAR to the RouterOS disk, for example `disk1/s5m-mihomo/s5m-mihomo-arm64.tar`.
+5. Create the container with `file=disk1/s5m-mihomo/s5m-mihomo-arm64.tar`; do not use `remote-image=`.
+
+For x86 RouterOS, use the `linux-amd64` asset and adjust the archive path. The RouterOS version must support the `envlists` and `mountlists` syntax used above (RouterOS 7.21+).
 
 ## Limits
 - No ARM32v5 image is published.
