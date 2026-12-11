@@ -206,6 +206,15 @@ func (a *App) handleListProxies(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, list)
 }
 
+func isSupportedProxyType(proxyType string) bool {
+	switch proxyType {
+	case "socks5", "http", "ss", "vmess", "trojan":
+		return true
+	default:
+		return false
+	}
+}
+
 func (a *App) validateProxy(p *Proxy) string {
 	p.Name = strings.TrimSpace(p.Name)
 	p.Mode = strings.TrimSpace(p.Mode)
@@ -222,8 +231,11 @@ func (a *App) validateProxy(p *Proxy) string {
 	}
 	switch p.Mode {
 	case "proxy", "china", "game":
-		if p.Type == "" || p.Server == "" || p.Port < 1 || p.Port > 65535 {
-			return "代理必须填写有效类型、服务器和 1-65535 范围内的端口"
+		if !isSupportedProxyType(p.Type) {
+			return "代理类型不受支持"
+		}
+		if p.Server == "" || p.Port < 1 || p.Port > 65535 {
+			return "代理必须填写有效服务器和 1-65535 范围内的端口"
 		}
 		if strings.ContainsAny(p.Server, " \t\r\n") {
 			return "服务器地址不能包含空白字符"

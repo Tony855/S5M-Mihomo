@@ -198,3 +198,36 @@ func TestProxyHandlersReturnNotFoundForMissingRows(t *testing.T) {
 		t.Fatalf("missing delete status = %d, want %d; body=%s", deleteRec.Code, http.StatusNotFound, deleteRec.Body.String())
 	}
 }
+
+func TestValidateProxyRejectsUnsupportedTypes(t *testing.T) {
+	for _, proxyType := range []string{"", "unknown", "hysteria2", "SOCKS5"} {
+		t.Run(proxyType, func(t *testing.T) {
+			p := Proxy{Name: "invalid-type", Type: proxyType, Server: "192.0.2.50", Port: 1080}
+			if got := (&App{}).validateProxy(&p); got == "" {
+				t.Fatalf("unsupported proxy type %q was accepted", proxyType)
+			}
+		})
+	}
+}
+
+func TestCreateProxyRejectsUnsupportedTypeWithoutPersistence(t *testing.T) {
+	store, err := OpenStore(t.TempDir() + "/s5m.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+
+	body := `{"name":"bad-type","type":"hysteria2","server":"192.0.2.51","port":443,"enabled":true}`
+	rec := httptest.NewRecorder()
+	(&App{store: store}).handleCreateProxy(rec, httptest.NewRequest(http.MethodPost, "/api/v1/proxies", strings.NewReader(body)))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("unsupported type status = %d, want %d; body=%s", rec.Code, http.StatusBadRequest, rec.Body.String())
+	}
+	proxies, err := store.ListProxies()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(proxies) != 0 {
+		t.Fatalf("unsupported proxy type was persisted: %#v", proxies)
+	}
+}
