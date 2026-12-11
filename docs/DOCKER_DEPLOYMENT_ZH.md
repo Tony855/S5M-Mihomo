@@ -108,7 +108,7 @@ curl -fL -o release-manifest.json \
 必须在 TAR 文件与 `SHA256SUMS` 位于同一目录时执行：
 
 ```sh
-sha256sum -c SHA256SUMS
+grep "s5m-mihomo-${VERSION}-linux-${ARCH}.tar" SHA256SUMS | sha256sum -c -
 ```
 
 必须显示所下载架构文件的 `OK`。如果显示 `FAILED`、找不到文件或校验文件来自其他版本，停止安装并重新下载。不要跳过校验。
@@ -319,7 +319,7 @@ docker compose down
 
 ## 12. 升级到新版本
 
-升级前先备份数据库与配置。然后下载新版本对应架构 TAR、`SHA256SUMS` 和 Compose 文件，验证校验值。
+升级前先备份数据库与配置。然后下载新版本对应架构 TAR、`SHA256SUMS` 和 Compose 文件。只校验本机架构对应的那一行，避免因为没有下载另一架构的 TAR 而产生缺文件错误。
 
 ```sh
 # 先停止服务，确保 SQLite 文件处于一致状态
