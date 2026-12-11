@@ -247,19 +247,40 @@ func (s *Store) ListProxies() ([]Proxy, error) {
 }
 
 func (s *Store) CreateProxy(p *Proxy) error {
-	extra, err := json.Marshal(p.Extra)
-	if err != nil {
-		return fmt.Errorf("encode proxy extra config: %w", err)
-	}
-	res, err := s.db.Exec(`INSERT INTO proxies(name,mode,type,server,port,source_cidr,config_json,enabled) VALUES(?,?,?,?,?,?,?,?)`, p.Name, p.Mode, p.Type, p.Server, p.Port, p.SourceCIDR, string(extra), b2i(p.Enabled))
+	created, err := s.CreateProxyIfNameAvailable(p)
 	if err != nil {
 		return err
 	}
-	p.ID, err = res.LastInsertId()
-	if err != nil {
-		return fmt.Errorf("read created proxy ID: %w", err)
+	if !created {
+		return fmt.Errorf("proxy name %q already exists", p.Name)
 	}
 	return nil
+}
+
+// CreateProxyIfNameAvailable atomically inserts a proxy unless its unique name
+// is already present. Other database errors are returned unchanged.
+func (s *Store) CreateProxyIfNameAvailable(p *Proxy) (bool, error) {
+	extra, err := json.Marshal(p.Extra)
+	if err != nil {
+		return false, fmt.Errorf("encode proxy extra config: %w", err)
+	}
+	res, err := s.db.Exec(`INSERT INTO proxies(name,mode,type,server,port,source_cidr,config_json,enabled)
+		VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(name) DO NOTHING`, p.Name, p.Mode, p.Type, p.Server, p.Port, p.SourceCIDR, string(extra), b2i(p.Enabled))
+	if err != nil {
+		return false, err
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("read created proxy row count: %w", err)
+	}
+	if affected == 0 {
+		return false, nil
+	}
+	p.ID, err = res.LastInsertId()
+	if err != nil {
+		return false, fmt.Errorf("read created proxy ID: %w", err)
+	}
+	return true, nil
 }
 
 func (s *Store) UpdateProxy(p *Proxy) error {
