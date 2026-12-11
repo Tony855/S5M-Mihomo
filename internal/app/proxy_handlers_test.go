@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -229,5 +230,54 @@ func TestCreateProxyRejectsUnsupportedTypeWithoutPersistence(t *testing.T) {
 	}
 	if len(proxies) != 0 {
 		t.Fatalf("unsupported proxy type was persisted: %#v", proxies)
+	}
+}
+
+
+func TestImportProxiesAllocatesUniqueNamesWhenSuffixesAlreadyExist(t *testing.T) {
+	store, err := OpenStore(t.TempDir() + "/s5m.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+
+	for _, name := range []string{"node", "node-2"} {
+		p := &Proxy{Name: name, Type: "socks5", Server: "192.0.2.60", Port: 1080, SourceCIDR: "0.0.0.0/0", Enabled: true, Extra: map[string]any{}}
+		if err := store.CreateProxy(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	body := `{"proxies":[
+		{"name":"node","type":"socks5","server":"192.0.2.61","port":1080,"enabled":true},
+		{"name":"node","type":"socks5","server":"192.0.2.62","port":1080,"enabled":true}
+	]}`
+	rec := httptest.NewRecorder()
+	(&App{store: store}).handleImportProxies(rec, httptest.NewRequest(http.MethodPost, "/api/v1/proxies/import", strings.NewReader(body)))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("import status = %d, body=%s", rec.Code, rec.Body.String())
+	}
+	var result struct {
+		Success int `json:"success"`
+		Fail int `json:"fail"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if result.Success != 2 || result.Fail != 0 {
+		t.Fatalf("import result = %+v, want 2 successes and 0 failures", result)
+	}
+	proxies, err := store.ListProxies()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, p := range proxies {
+		got[p.Name] = true
+	}
+	for _, name := range []string{"node", "node-2", "node-3", "node-4"} {
+		if !got[name] {
+			t.Fatalf("missing imported unique name %q; got=%v", name, got)
+		}
 	}
 }
