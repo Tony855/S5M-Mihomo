@@ -2,6 +2,8 @@ package app
 
 import (
 	"database/sql"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -196,5 +198,41 @@ INSERT INTO instances(endpoint) VALUES('obsolete');
 	}
 	if machineCodeColumns != 0 {
 		t.Fatal("obsolete machine_code column survived migration")
+	}
+}
+
+
+func TestOpenStoreEscapesSQLiteURIPathCharacters(t *testing.T) {
+	for _, name := range []string{"store?name.db", "store#name.db", "store%name.db"} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), name)
+			store, err := OpenStore(path)
+			if err != nil {
+				t.Fatalf("OpenStore(%q): %v", path, err)
+			}
+			if err := store.UpdateSettings(map[string]string{"path-test": "persisted"}); err != nil {
+				_ = store.db.Close()
+				t.Fatal(err)
+			}
+			if err := store.db.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(path); err != nil {
+				t.Fatalf("database was not created at the exact configured path: %v", err)
+			}
+
+			reopened, err := OpenStore(path)
+			if err != nil {
+				t.Fatalf("reopen configured database path: %v", err)
+			}
+			defer reopened.db.Close()
+			settings, err := reopened.GetSettings()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if settings["path-test"] != "persisted" {
+				t.Fatalf("configured database path did not preserve data: %#v", settings)
+			}
+		})
 	}
 }
