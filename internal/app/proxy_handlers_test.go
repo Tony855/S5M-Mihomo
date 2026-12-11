@@ -280,3 +280,49 @@ func TestImportProxiesAllocatesUniqueNamesWhenSuffixesAlreadyExist(t *testing.T)
 		}
 	}
 }
+
+func TestImportProxiesGeneratedNamesRespectNameLengthLimit(t *testing.T) {
+	store, err := OpenStore(t.TempDir() + "/s5m.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+
+	baseName := strings.Repeat("n", 128)
+	existing := &Proxy{Name: baseName, Type: "socks5", Server: "192.0.2.70", Port: 1080, SourceCIDR: "0.0.0.0/0", Enabled: true, Extra: map[string]any{}}
+	if err := store.CreateProxy(existing); err != nil {
+		t.Fatal(err)
+	}
+	body := `{"proxies":[{"name":"` + baseName + `","type":"socks5","server":"192.0.2.71","port":1080,"enabled":true}]}`
+	rec := httptest.NewRecorder()
+	(&App{store: store}).handleImportProxies(rec, httptest.NewRequest(http.MethodPost, "/api/v1/proxies/import", strings.NewReader(body)))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("import status = %d, body=%s", rec.Code, rec.Body.String())
+	}
+	proxies, err := store.ListProxies()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(proxies) != 2 {
+		t.Fatalf("proxy count = %d, want 2", len(proxies))
+	}
+	for _, p := range proxies {
+		if len(p.Name) > 128 {
+			t.Fatalf("generated name exceeds validation limit: %d bytes", len(p.Name))
+		}
+		if msg := (&App{}).validateProxy(&p); msg != "" {
+			t.Fatalf("persisted imported proxy %q fails validation: %s", p.Name, msg)
+		}
+	}
+}
+
+func TestProxyImportNamePreservesUTF8Boundaries(t *testing.T) {
+	baseName := strings.Repeat("界", 43)
+	got := proxyImportName(baseName, 2)
+	if len(got) > 128 || !strings.HasSuffix(got, "-2") {
+		t.Fatalf("generated UTF-8 name = %q (%d bytes), invalid length or suffix", got, len(got))
+	}
+	if strings.ToValidUTF8(got, "") != got {
+		t.Fatal("generated name is not valid UTF-8")
+	}
+}
