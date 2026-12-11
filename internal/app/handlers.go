@@ -184,6 +184,10 @@ func (a *App) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusBadRequest, "不支持的设置项")
 			return
 		}
+		if key == "tun_enable" && value != "true" && value != "false" {
+			writeErr(w, http.StatusBadRequest, "tun_enable 必须是 true 或 false")
+			return
+		}
 		if key == "custom_dns_upstreams" {
 			if _, err := parseCustomDNSUpstreams(value); err != nil {
 				writeErr(w, http.StatusBadRequest, err.Error())
