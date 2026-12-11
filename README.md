@@ -50,4 +50,4 @@ The login failure limiter uses the TCP peer address by default and ignores forwa
 - Mihomo and S6 archives are SHA-256 checked during image build.
 
 ## Legacy DB migration
-On first startup the app removes Agent authorization settings, Agent-only tables, and the old proxy `machine_code` column. Admin accounts, proxy entries, source CIDRs and config history are preserved. Back up `/data` before upgrading.
+On first startup the app removes Agent authorization settings, Agent-only tables, the old proxy `machine_code` column, and obsolete configuration-history data. Admin accounts, proxy entries, source CIDRs and supported runtime settings are preserved. Only the current active configuration is retained; published YAML history is not preserved. Back up `/data` before upgrading.
