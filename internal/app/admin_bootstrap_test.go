@@ -1,13 +1,11 @@
 package app
 
-import (
-	"testing"
-)
+import "testing"
 
 func TestEnsureAdminRejectsDatabaseWithoutEnabledAdmin(t *testing.T) {
 	for _, tc := range []struct {
-		name string
-		role string
+		name    string
+		role    string
 		disable bool
 	}{
 		{name: "operator only", role: "operator"},
