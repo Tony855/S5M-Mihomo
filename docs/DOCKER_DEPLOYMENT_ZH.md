@@ -416,7 +416,7 @@ df -h
 ## English quick reference
 
 1. Download the matching `linux-amd64` or `linux-arm64` TAR, `SHA256SUMS`, and `release-manifest.json` from the same GitHub Release.
-2. Verify with `sha256sum -c SHA256SUMS`.
+2. Verify the matching architecture asset with `grep "s5m-mihomo-${VERSION}-linux-${ARCH}.tar" SHA256SUMS | sha256sum -c -`.
 3. Import with `docker load --input <archive.tar>`.
 4. Download the matching release's `docker-compose.yml`.
 5. Set `S5M_IMAGE_TAG`, `S5M_ADMIN_PASSWORD`, and optional bind addresses in a mode-0600 `.env` file.
