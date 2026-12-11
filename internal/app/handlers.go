@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"golang.org/x/crypto/bcrypt"
 	"gopkg.in/yaml.v3"
@@ -637,6 +638,27 @@ func parseProxyLine(line string) (*Proxy, error) {
 	return p, nil
 }
 
+// proxyImportName keeps generated names within the validation byte limit,
+// truncating only at UTF-8 rune boundaries.
+func proxyImportName(base string, suffix int) string {
+	if suffix <= 1 {
+		return base
+	}
+	tail := fmt.Sprintf("-%d", suffix)
+	maxBaseBytes := 128 - len(tail)
+	if maxBaseBytes <= 0 {
+		return ""
+	}
+	var b strings.Builder
+	for _, r := range base {
+		if b.Len()+utf8.RuneLen(r) > maxBaseBytes {
+			break
+		}
+		b.WriteRune(r)
+	}
+	return b.String() + tail
+}
+
 func (a *App) handleImportProxies(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	var in struct {
@@ -698,7 +720,7 @@ func (a *App) handleImportProxies(w http.ResponseWriter, r *http.Request) {
 		for suffix := 1; suffix <= 501; suffix++ {
 			p.Name = baseName
 			if suffix > 1 {
-				p.Name = fmt.Sprintf("%s-%d", baseName, suffix)
+				p.Name = proxyImportName(baseName, suffix)
 			}
 			created, err := a.store.CreateProxyIfNameAvailable(&p)
 			if err != nil {
