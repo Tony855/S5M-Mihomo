@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -126,5 +127,34 @@ func TestOpenStoreRestrictsDatabaseFilePermissions(t *testing.T) {
 	}
 	if got := info.Mode().Perm(); got != 0o600 {
 		t.Fatalf("database permissions = %04o, want 0600", got)
+	}
+}
+
+
+func TestSQLiteSnapshotHasPrivateModeAndDurableDirectoryEntry(t *testing.T) {
+	dir := t.TempDir()
+	store, err := OpenStore(filepath.Join(dir, "source.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+
+	backupDir := filepath.Join(dir, "backups")
+	snapshot, err := createSQLiteSnapshot(store, backupDir, "durability")
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(snapshot)
+	if err != nil {
+		t.Fatalf("snapshot directory entry missing after successful return: %v", err)
+	}
+	if got := info.Mode().Perm(); got != 0o600 {
+		t.Fatalf("snapshot mode = %04o, want 0600", got)
+	}
+	if got, err := filepath.Rel(backupDir, snapshot); err != nil || got == "." || strings.Contains(got, string(filepath.Separator)) {
+		t.Fatalf("snapshot path %q is not a direct child of backup directory", snapshot)
+	}
+	if err := syncDirectory(backupDir); err != nil {
+		t.Fatalf("backup directory cannot be synced: %v", err)
 	}
 }
