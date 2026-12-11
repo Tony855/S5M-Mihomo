@@ -49,6 +49,14 @@ func validateBackupDatabase(path string) error {
 	}
 
 	for table, required := range requiredBackupColumns {
+		var objectType string
+		if err := db.QueryRow("SELECT type FROM sqlite_master WHERE name = ?", table).Scan(&objectType); err != nil {
+			return fmt.Errorf("备份数据库缺少必要表 %s: %w", table, err)
+		}
+		if objectType != "table" {
+			return fmt.Errorf("备份数据库对象 %s 必须是实际数据表", table)
+		}
+
 		rows, err := db.Query("PRAGMA table_info(" + table + ")")
 		if err != nil {
 			return fmt.Errorf("检查备份表 %s 失败: %w", table, err)
@@ -76,6 +84,27 @@ func validateBackupDatabase(path string) error {
 			}
 		}
 	}
+	foreignKeyRows, err := db.Query("PRAGMA foreign_key_check")
+	if err != nil {
+		return fmt.Errorf("检查备份数据库外键失败: %w", err)
+	}
+	if foreignKeyRows.Next() {
+		var tableName, parentTable string
+		var rowID sql.NullInt64
+		var foreignKeyID int
+		if err := foreignKeyRows.Scan(&tableName, &rowID, &parentTable, &foreignKeyID); err != nil {
+			foreignKeyRows.Close()
+			return fmt.Errorf("读取备份数据库外键错误失败: %w", err)
+		}
+		foreignKeyRows.Close()
+		return fmt.Errorf("备份数据库存在外键约束错误: table=%s parent=%s", tableName, parentTable)
+	}
+	if err := foreignKeyRows.Err(); err != nil {
+		foreignKeyRows.Close()
+		return fmt.Errorf("读取备份数据库外键检查结果失败: %w", err)
+	}
+	foreignKeyRows.Close()
+
 	var adminCount int
 	if err := db.QueryRow("SELECT COUNT(*) FROM users").Scan(&adminCount); err != nil {
 		return fmt.Errorf("检查管理员账户失败: %w", err)
