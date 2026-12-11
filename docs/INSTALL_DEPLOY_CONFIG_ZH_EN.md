@@ -427,7 +427,7 @@ Example / 示例:
 
 ```sh
 export S5M_TRUSTED_PROXIES='127.0.0.1/32,10.20.0.0/16'
-docker compose up -d
+docker compose up -d --pull never
 ```
 
 Only add networks controlled by your reverse proxy. The proxy must overwrite or safely append `X-Forwarded-For`. Never trust client-controlled networks. Invalid CIDRs cause startup failure; malformed forwarded chains fall back to the TCP peer.
@@ -466,8 +466,9 @@ tar -tzf s5m-data-YYYYMMDD-HHMMSS.tar.gz | head
 ### 10.2 Upgrade image / 升级镜像
 
 ```sh
-docker compose pull
-docker compose up -d
+docker load --input s5m-mihomo-vX.Y.Z-linux-ARCH.tar
+# Set S5M_IMAGE_TAG=vX.Y.Z in .env, then:
+docker compose up -d --pull never
 docker compose ps
 docker compose logs --tail=150 s5m-mihomo
 ```
@@ -488,7 +489,7 @@ docker compose stop
 mv data "data.before-restore-$(date +%Y%m%d-%H%M%S)"
 mkdir data
 tar --numeric-owner -xzf /secure/backup/s5m-data-backup.tar.gz -C .
-docker compose up -d
+docker compose up -d --pull never
 docker compose logs --tail=150 s5m-mihomo
 ```
 
