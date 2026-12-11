@@ -1,4 +1,4 @@
-name: Build offline Docker release
+name: Build s5m-mihomo image release
 run-name: Release ${{ inputs.version }} from ${{ github.ref_name }}
 
 on:
