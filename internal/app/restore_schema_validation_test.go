@@ -147,3 +147,49 @@ func TestValidateBackupDatabaseAcceptsValidProxyRecords(t *testing.T) {
 		t.Fatalf("valid backup proxy record rejected: %v", err)
 	}
 }
+
+func TestValidateBackupDatabaseRejectsInvalidUserRecords(t *testing.T) {
+	tests := []struct {
+		name  string
+		query string
+	}{
+		{name: "blank username", query: `UPDATE users SET username = '   ' WHERE id = 1`},
+		{name: "blank password hash", query: `UPDATE users SET password_hash = '' WHERE id = 1`},
+		{name: "blank role", query: `UPDATE users SET role = ' ' WHERE id = 1`},
+		{name: "invalid enabled flag", query: `UPDATE users SET enabled = 2 WHERE id = 1`},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "invalid-user.db")
+			store, err := OpenStore(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer store.db.Close()
+			if err := store.CreateUser("admin", "hash", "admin"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := store.db.Exec(tc.query); err != nil {
+				t.Fatal(err)
+			}
+			if err := validateBackupDatabase(path); err == nil {
+				t.Fatal("backup with invalid user data must be rejected")
+			}
+		})
+	}
+}
+
+func TestValidateBackupDatabaseAcceptsValidUserRecords(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "valid-user.db")
+	store, err := OpenStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+	if err := store.CreateUser("admin", "bcrypt-hash", "admin"); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateBackupDatabase(path); err != nil {
+		t.Fatalf("valid backup user record rejected: %v", err)
+	}
+}

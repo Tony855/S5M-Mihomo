@@ -57,6 +57,39 @@ func validateBackupProxyRecords(db *sql.DB) error {
 	return nil
 }
 
+func validateBackupUserRecords(db *sql.DB) error {
+	rows, err := db.Query(`SELECT id, username, password_hash, role, enabled FROM users ORDER BY id`)
+	if err != nil {
+		return fmt.Errorf("读取备份用户记录失败: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var id int64
+		var username, passwordHash, role string
+		var enabled int
+		if err := rows.Scan(&id, &username, &passwordHash, &role, &enabled); err != nil {
+			return fmt.Errorf("读取备份用户记录失败: %w", err)
+		}
+		if strings.TrimSpace(username) == "" {
+			return fmt.Errorf("备份用户 %d 的用户名不能为空", id)
+		}
+		if strings.TrimSpace(passwordHash) == "" {
+			return fmt.Errorf("备份用户 %d 的密码哈希不能为空", id)
+		}
+		if strings.TrimSpace(role) == "" {
+			return fmt.Errorf("备份用户 %d 的角色不能为空", id)
+		}
+		if enabled != 0 && enabled != 1 {
+			return fmt.Errorf("备份用户 %d 的 enabled 值无效", id)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("遍历备份用户记录失败: %w", err)
+	}
+	return nil
+}
+
 func sqliteFileURI(path string, readOnly bool) string {
 	u := url.URL{Scheme: "file", Path: filepath.ToSlash(path)}
 	if readOnly {
@@ -137,6 +170,10 @@ func validateBackupDatabase(path string) error {
 		return fmt.Errorf("读取备份数据库外键检查结果失败: %w", err)
 	}
 	foreignKeyRows.Close()
+
+	if err := validateBackupUserRecords(db); err != nil {
+		return err
+	}
 
 	var adminCount int
 	if err := db.QueryRow("SELECT COUNT(*) FROM users WHERE lower(trim(role)) = 'admin' AND enabled = 1").Scan(&adminCount); err != nil {
