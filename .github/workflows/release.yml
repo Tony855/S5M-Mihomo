@@ -1,0 +1,159 @@
+name: Build offline Docker release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: offline-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build and smoke test (${{ matrix.arch }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            platform: linux/amd64
+          - arch: arm64
+            platform: linux/arm64
+    steps:
+      - name: Checkout tagged source
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+
+      - name: Build single-platform Docker archive
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          tags: s5m-mihomo:${{ github.ref_name }}
+          outputs: type=docker,dest=${{ runner.temp }}/s5m-mihomo-${{ github.ref_name }}-linux-${{ matrix.arch }}.tar
+          cache-from: type=gha,scope=release-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=release-${{ matrix.arch }}
+          provenance: false
+          sbom: false
+
+      - name: Load and verify archive architecture
+        env:
+          ARCH: ${{ matrix.arch }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          archive="${RUNNER_TEMP}/s5m-mihomo-${TAG}-linux-${ARCH}.tar"
+          test -s "$archive"
+          docker load --input "$archive"
+          actual="$(docker image inspect "s5m-mihomo:${TAG}" --format '{{.Os}}/{{.Architecture}}')"
+          expected="linux/${ARCH}"
+          test "$actual" = "$expected"
+          echo "Verified archive: $actual"
+
+      - name: Runtime smoke test
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          docker run -d --name s5m-release-smoke \
+            -e S5M_ADMIN_PASSWORD=release-smoke-password-12345 \
+            -p 18080:8081 "s5m-mihomo:${TAG}"
+          healthy=0
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:18080/api/v1/health >/dev/null; then
+              healthy=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$healthy" -ne 1 ]; then
+            docker logs s5m-release-smoke
+            exit 1
+          fi
+          docker exec s5m-release-smoke sh -c 'test -x /init && test -x /app/s5m-mihomo && test -x /opt/mihomo/mihomo'
+          docker stop --time 20 s5m-release-smoke
+          docker rm s5m-release-smoke
+
+      - name: Upload offline image archive
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: image-${{ matrix.arch }}
+          path: ${{ runner.temp }}/s5m-mihomo-${{ github.ref_name }}-linux-${{ matrix.arch }}.tar
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  release:
+    name: Create GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download both architecture archives
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: image-*
+          path: dist
+          merge-multiple: true
+
+      - name: Verify release payload and create checksums
+        env:
+          TAG: ${{ github.ref_name }}
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          cd dist
+          test -s "s5m-mihomo-${TAG}-linux-amd64.tar"
+          test -s "s5m-mihomo-${TAG}-linux-arm64.tar"
+          test "$(find . -maxdepth 1 -name '*.tar' | wc -l)" -eq 2
+          sha256sum "s5m-mihomo-${TAG}-linux-amd64.tar" "s5m-mihomo-${TAG}-linux-arm64.tar" > SHA256SUMS
+          jq -n \
+            --arg version "$TAG" \
+            --arg source_commit "$SOURCE_SHA" \
+            --arg image_tag "s5m-mihomo:$TAG" \
+            --arg amd64 "s5m-mihomo-$TAG-linux-amd64.tar" \
+            --arg arm64 "s5m-mihomo-$TAG-linux-arm64.tar" \
+            '{version:$version,source_commit:$source_commit,image_tag:$image_tag,platforms:{amd64:{platform:"linux/amd64",asset:$amd64},arm64:{platform:"linux/arm64",asset:$arm64}},registry_push:false}' \
+            > release-manifest.json
+          sha256sum -c SHA256SUMS
+
+      - name: Create or resume draft Release and upload assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --json isDraft --jq '.isDraft' > release-draft-state.txt 2>/dev/null; then
+            if [ "$(cat release-draft-state.txt)" = "false" ]; then
+              echo "Release $TAG is already published; leaving immutable release assets unchanged."
+              exit 0
+            fi
+          else
+            gh release create "$TAG" --draft --verify-tag --title "S5M-Mihomo $TAG" --generate-notes
+          fi
+          gh release upload "$TAG" dist/*.tar dist/SHA256SUMS dist/release-manifest.json --clobber
+
+      - name: Verify all Release assets before publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          assets="$(gh release view "$TAG" --json assets --jq '[.assets[].name] | sort | join("\n")')"
+          expected="$(printf '%s\n' "SHA256SUMS" "release-manifest.json" "s5m-mihomo-$TAG-linux-amd64.tar" "s5m-mihomo-$TAG-linux-arm64.tar" | sort)"
+          test "$assets" = "$expected"
+
+      - name: Publish Release after all assets are uploaded
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release edit "$TAG" --draft=false

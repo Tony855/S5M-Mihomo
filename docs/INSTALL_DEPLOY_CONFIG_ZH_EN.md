@@ -2,11 +2,13 @@
 # S5M-Mihomo Installation, Deployment & Configuration Guide
 
 > 适用项目 / Project: `Tony855/S5M-Mihomo`  
-> 镜像 / Image: `ghcr.io/tony855/s5m-mihomo:latest`  
+> 镜像 / Image: 从 GitHub Releases 下载对应架构的 Docker TAR 并本地导入 / Download the architecture-matched Docker TAR from GitHub Releases and load it locally  
 > 支持架构 / Architectures: `linux/amd64`, `linux/arm64`  
 > 数据目录 / Persistent data: `/data`  
-> 本文以仓库当前 `main` 分支的 Compose 与 RouterOS 示例为准。执行前请先核对目标版本的配置。  
-> This guide follows the repository's current `main` Compose and RouterOS examples. Verify the target release before deployment.
+> Docker 离线下载、SHA256 校验、镜像导入及 Compose 部署的完整步骤见 [DOCKER_DEPLOYMENT_ZH.md](DOCKER_DEPLOYMENT_ZH.md)。本项目只通过 GitHub Releases 分发镜像，不使用 GHCR。  
+> For the full offline download, SHA256 verification, image import and Compose deployment procedure, see [DOCKER_DEPLOYMENT_ZH.md](DOCKER_DEPLOYMENT_ZH.md). Images are distributed through GitHub Releases only; GHCR is not used.
+> 本文以对应版本 Tag 的 Compose 与 RouterOS 示例为准。执行前请核对目标版本。  
+> This guide follows the Compose and RouterOS examples from the matching release tag.
 
 ---
 
@@ -96,7 +98,7 @@ sudo chown "$USER":"$USER" /opt/s5m-mihomo
 cd /opt/s5m-mihomo
 ```
 
-Download or copy the repository's `docker-compose.yml` into this directory. Do not replace it with an unrelated Compose example. The deployment directory should contain:
+Download or copy the `docker-compose.yml` from the same release tag into this directory. Download the matching architecture TAR and `SHA256SUMS` from that GitHub Release, verify the selected file, and import it with `docker load`. Do not replace it with an unrelated Compose example. The deployment directory should contain:
 
 下载或复制仓库中的 `docker-compose.yml` 到该目录。不要用其他项目的 Compose 文件替代。目录结构示例：
 
@@ -106,6 +108,8 @@ Download or copy the repository's `docker-compose.yml` into this directory. Do n
 └── data/                 # created on first start; persistent
 ```
 
+Before creating the environment variables, import the versioned image archive and set the same version in `.env`. The full commands are in [the offline Docker manual](DOCKER_DEPLOYMENT_ZH.md). The Compose file requires a local image tag and will not pull from a registry. / 设置环境变量前，先导入版本化镜像包，并在 `.env` 中设置相同版本。完整命令见[Docker 离线部署手册](DOCKER_DEPLOYMENT_ZH.md)。Compose 要求本地镜像标签，不会从镜像仓库拉取。
+
 ### 3.2 Set the initial password / 设置初始管理员密码
 
 Generate a strong unique password and export it in the current shell:
@@ -113,6 +117,7 @@ Generate a strong unique password and export it in the current shell:
 生成强度足够且唯一的密码，并在当前 Shell 中导出：
 
 ```sh
+export S5M_IMAGE_TAG='vX.Y.Z'
 export S5M_ADMIN_PASSWORD='REPLACE_WITH_A_UNIQUE_PASSWORD_12+'
 ```
 
@@ -124,8 +129,7 @@ Compose 文件强制要求提供 `S5M_ADMIN_PASSWORD`，没有内置默认密码
 
 ```sh
 docker compose config
-docker compose pull
-docker compose up -d
+docker compose up -d --pull never
 docker compose ps
 docker compose logs --tail=100 s5m-mihomo
 ```
@@ -166,7 +170,7 @@ For example, to bind the UI to one trusted LAN interface only:
 
 ```sh
 export S5M_WEB_BIND='192.168.10.20'
-docker compose up -d
+docker compose up -d --pull never
 ```
 
 Do not use `0.0.0.0` unless the host firewall strictly limits access. Bind proxy/DNS separately and only when required. Never publish port 9090.
@@ -348,7 +352,7 @@ Use a unique administrator password of at least 12 characters. RouterOS terminal
 /container/envs/add list=ENV_S5M key=MIHOMO_API value="http://127.0.0.1:9090"
 
 /container/mounts/add list=MOUNT_S5M src=disk1/s5m-mihomo/data dst=/data
-/container/config/set registry-url=https://ghcr.io tmpdir=disk1/tmp
+/container/config/set tmpdir=disk1/tmp
 ```
 
 Create the source directories on the selected disk first. The `/data` mount must be persistent and writable by the application after its initialization ownership migration.
@@ -358,7 +362,7 @@ Create the source directories on the selected disk first. The `/data` mount must
 ### 8.4 Create and start the container / 创建并启动容器
 
 ```routeros
-/container/add remote-image=tony855/s5m-mihomo:latest interface=veth-s5m root-dir=disk1/s5m-mihomo/root mountlists=MOUNT_S5M envlists=ENV_S5M name=s5m-mihomo start-on-boot=yes logging=yes
+/container/add file=disk1/s5m-mihomo/s5m-mihomo-arm64.tar interface=veth-s5m root-dir=disk1/s5m-mihomo/root mountlists=MOUNT_S5M envlists=ENV_S5M name=s5m-mihomo start-on-boot=yes logging=yes
 # Wait for /container/print to show the image is fully downloaded/extracted and status=stopped.\n/container/print\n/container/start [find where name="s5m-mihomo"]
 ```
 
@@ -402,18 +406,18 @@ Do not paste generic firewall drops into a live router without reviewing the com
 
 ### 8.7 RouterOS offline image import / RouterOS 离线导入镜像
 
-If the router cannot pull from GHCR, export an image on a Linux/desktop Docker host with the matching architecture:
+Download the matching architecture TAR from the GitHub Release. The image is distributed as an offline archive; no GHCR access or registry login is required:
 
-如果路由器无法从 GHCR 拉取镜像，可在 Linux/桌面 Docker 主机上按对应架构导出：
+从 GitHub Release 下载匹配架构的离线 TAR。镜像不依赖 GHCR，也不需要登录镜像仓库：
 
 ```sh
-docker pull --platform linux/arm64 ghcr.io/tony855/s5m-mihomo:latest
-docker save ghcr.io/tony855/s5m-mihomo:latest -o s5m-mihomo-arm64.tar
+docker load --input s5m-mihomo-vX.Y.Z-linux-arm64.tar
+# The Release archive contains the version-tagged local image s5m-mihomo:vX.Y.Z
 ```
 
-For x86 RouterOS, replace `linux/arm64` with `linux/amd64` and rename the archive accordingly. Upload the TAR to the router and create the container using its `file=` parameter instead of `remote-image=`. Ensure the platform matches the hardware.
+For x86 RouterOS, use the `linux-amd64` Release asset. Upload the matching TAR to the router and create the container using its `file=` parameter instead of `remote-image=`. Ensure the platform matches the hardware.
 
-x86 RouterOS 请将 `linux/arm64` 替换为 `linux/amd64`，并相应修改文件名。将 TAR 上传到路由器后，创建容器时使用 `file=` 参数代替 `remote-image=`。镜像平台必须与硬件一致。
+x86 RouterOS 请下载 `linux-amd64` Release 附件。将对应 TAR 上传到路由器后，创建容器时使用 `file=` 参数。镜像平台必须与硬件一致。
 
 ---
 
@@ -427,7 +431,7 @@ Example / 示例:
 
 ```sh
 export S5M_TRUSTED_PROXIES='127.0.0.1/32,10.20.0.0/16'
-docker compose up -d
+docker compose up -d --pull never
 ```
 
 Only add networks controlled by your reverse proxy. The proxy must overwrite or safely append `X-Forwarded-For`. Never trust client-controlled networks. Invalid CIDRs cause startup failure; malformed forwarded chains fall back to the TCP peer.
@@ -466,8 +470,11 @@ tar -tzf s5m-data-YYYYMMDD-HHMMSS.tar.gz | head
 ### 10.2 Upgrade image / 升级镜像
 
 ```sh
-docker compose pull
-docker compose up -d
+# Download and verify the matching Release asset first.
+grep 's5m-mihomo-vX.Y.Z-linux-ARCH.tar' SHA256SUMS | sha256sum -c -
+docker load --input s5m-mihomo-vX.Y.Z-linux-ARCH.tar
+# Set S5M_IMAGE_TAG=vX.Y.Z in .env, then:
+docker compose up -d --pull never
 docker compose ps
 docker compose logs --tail=150 s5m-mihomo
 ```
@@ -488,7 +495,7 @@ docker compose stop
 mv data "data.before-restore-$(date +%Y%m%d-%H%M%S)"
 mkdir data
 tar --numeric-owner -xzf /secure/backup/s5m-data-backup.tar.gz -C .
-docker compose up -d
+docker compose up -d --pull never
 docker compose logs --tail=150 s5m-mihomo
 ```
 
