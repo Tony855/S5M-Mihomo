@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -307,4 +308,68 @@ func (s *Store) DeleteSettings(keys []string) error {
 		}
 	}
 	return tx.Commit()
+}
+
+// ConfigInputs reads proxy inventory and runtime settings from one SQLite
+// read transaction so a generated configuration cannot mix two DB revisions.
+func (s *Store) ConfigInputs() ([]Proxy, map[string]string, error) {
+	tx, err := s.db.BeginTx(context.Background(), &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, nil, fmt.Errorf("begin config snapshot: %w", err)
+	}
+	defer tx.Rollback()
+
+	rows, err := tx.Query(`SELECT id,name,mode,type,server,port,source_cidr,config_json,enabled FROM proxies ORDER BY id`)
+	if err != nil {
+		return nil, nil, fmt.Errorf("query config proxy snapshot: %w", err)
+	}
+	var proxies []Proxy
+	for rows.Next() {
+		var p Proxy
+		var extra string
+		var enabled int
+		if err := rows.Scan(&p.ID, &p.Name, &p.Mode, &p.Type, &p.Server, &p.Port, &p.SourceCIDR, &extra, &enabled); err != nil {
+			rows.Close()
+			return nil, nil, fmt.Errorf("scan config proxy snapshot: %w", err)
+		}
+		p.Enabled = enabled == 1
+		p.Extra = map[string]any{}
+		if err := json.Unmarshal([]byte(extra), &p.Extra); err != nil {
+			rows.Close()
+			return nil, nil, fmt.Errorf("decode config proxy %d extra config: %w", p.ID, err)
+		}
+		proxies = append(proxies, p)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, nil, fmt.Errorf("iterate config proxy snapshot: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, nil, fmt.Errorf("close config proxy snapshot: %w", err)
+	}
+
+	settingRows, err := tx.Query(`SELECT key,value FROM settings`)
+	if err != nil {
+		return nil, nil, fmt.Errorf("query config settings snapshot: %w", err)
+	}
+	settings := make(map[string]string)
+	for settingRows.Next() {
+		var key, value string
+		if err := settingRows.Scan(&key, &value); err != nil {
+			settingRows.Close()
+			return nil, nil, fmt.Errorf("scan config settings snapshot: %w", err)
+		}
+		settings[key] = value
+	}
+	if err := settingRows.Err(); err != nil {
+		settingRows.Close()
+		return nil, nil, fmt.Errorf("iterate config settings snapshot: %w", err)
+	}
+	if err := settingRows.Close(); err != nil {
+		return nil, nil, fmt.Errorf("close config settings snapshot: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, nil, fmt.Errorf("commit config snapshot: %w", err)
+	}
+	return proxies, settings, nil
 }
