@@ -201,7 +201,6 @@ INSERT INTO instances(endpoint) VALUES('obsolete');
 	}
 }
 
-
 func TestOpenStoreEscapesSQLiteURIPathCharacters(t *testing.T) {
 	for _, name := range []string{"store?name.db", "store#name.db", "store%name.db"} {
 		t.Run(name, func(t *testing.T) {
