@@ -56,3 +56,39 @@ func TestValidateBackupDatabaseRejectsForeignKeyViolations(t *testing.T) {
 		t.Fatal("backup with a foreign key violation must be rejected")
 	}
 }
+
+
+func TestValidateBackupDatabaseRejectsBackupWithoutEnabledAdmin(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "operator-only.db")
+	store, err := OpenStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+
+	if err := store.CreateUser("operator", "hash", "operator"); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateBackupDatabase(path); err == nil {
+		t.Fatal("backup without an enabled admin must be rejected")
+	}
+}
+
+func TestValidateBackupDatabaseRejectsDisabledAdmin(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "disabled-admin.db")
+	store, err := OpenStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+
+	if err := store.CreateUser("admin", "hash", "admin"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.db.Exec("UPDATE users SET enabled = 0 WHERE username = 'admin'"); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateBackupDatabase(path); err == nil {
+		t.Fatal("backup without an enabled admin must be rejected")
+	}
+}
