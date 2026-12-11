@@ -281,7 +281,6 @@ func TestImportProxiesAllocatesUniqueNamesWhenSuffixesAlreadyExist(t *testing.T)
 	}
 }
 
-
 func TestImportProxiesGeneratedNamesRespectNameLengthLimit(t *testing.T) {
 	store, err := OpenStore(t.TempDir() + "/s5m.db")
 	if err != nil {
@@ -318,7 +317,7 @@ func TestImportProxiesGeneratedNamesRespectNameLengthLimit(t *testing.T) {
 }
 
 func TestProxyImportNamePreservesUTF8Boundaries(t *testing.T) {
-	baseName := strings.Repeat("界", 42)
+	baseName := strings.Repeat("界", 43)
 	got := proxyImportName(baseName, 2)
 	if len(got) > 128 || !strings.HasSuffix(got, "-2") {
 		t.Fatalf("generated UTF-8 name = %q (%d bytes), invalid length or suffix", got, len(got))
