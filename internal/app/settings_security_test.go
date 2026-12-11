@@ -154,3 +154,36 @@ func TestUpdateSettingsRejectsCustomDNSOutOfRangePortWithoutPersisting(t *testin
 		})
 	}
 }
+
+func TestUpdateSettingsRejectsInvalidTUNBooleanWithoutPersisting(t *testing.T) {
+	for _, value := range []string{"", "yes", "1", "TRUE", "falsey"} {
+		t.Run(value, func(t *testing.T) {
+			store, err := OpenStore(t.TempDir() + "/settings.db")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer store.db.Close()
+			if err := store.UpdateSettings(map[string]string{"tun_enable": "true"}); err != nil {
+				t.Fatal(err)
+			}
+			a := &App{store: store}
+			body, err := json.Marshal(map[string]string{"tun_enable": value})
+			if err != nil {
+				t.Fatal(err)
+			}
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodPut, "/api/v1/settings", strings.NewReader(string(body)))
+			a.handleUpdateSettings(rec, req)
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("status=%d, want %d; body=%s", rec.Code, http.StatusBadRequest, rec.Body.String())
+			}
+			settings, err := store.GetSettings()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if settings["tun_enable"] != "true" {
+				t.Fatalf("invalid TUN value changed persisted setting: %#v", settings)
+			}
+		})
+	}
+}
