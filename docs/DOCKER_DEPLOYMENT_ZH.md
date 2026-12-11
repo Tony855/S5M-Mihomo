@@ -10,15 +10,17 @@
 
 S5M-Mihomo 使用一个 Docker 镜像、一个容器运行管理程序和 Mihomo。S6 Overlay 为 PID 1，负责监督 Go 管理程序和 Mihomo。SQLite 数据库、当前生效配置和手动备份都保存在挂载到宿主机的 `/data`。
 
-发布流程：
+发布流程（手动触发 CI）：
 
-1. 维护者为经过验证的源码提交创建 `vX.Y.Z` Tag。
-2. GitHub Actions 分别构建 AMD64 和 ARM64 镜像。
-3. 每个架构独立执行镜像架构检查和容器启动健康检查。
-4. 构建任务成功后导出两个 Docker TAR 包。
-5. 发布任务生成 SHA256 校验文件和版本清单。
-6. 创建 Draft Release，上传全部附件并完成校验后发布。
+1. 将准备发布的代码合并到 `main`，确保主分支 CI 通过。
+2. 打开仓库 **Actions → Build s5m-mihomo image release → Run workflow**。
+3. 在 `Use workflow from` 选择 `main`，在 `version` 输入版本号，例如 `v1.0.0`（必须使用 `vMAJOR.MINOR.PATCH` 格式，可带预发布后缀）。
+4. 点击 **Run workflow**。CI 从所选分支当前提交构建 AMD64 和 ARM64 镜像。
+5. 每个架构独立执行镜像架构检查和容器启动健康检查；任一架构失败都不会发布 Release。
+6. 两个构建均成功后，CI 自动生成 SHA256 校验文件和版本清单，在所选源码提交上创建版本 Tag，创建 Draft Release、上传全部附件并校验文件清单，最后自动发布 Release。
 7. 用户下载匹配架构的 TAR 包，通过 `docker load` 导入本机 Docker。
+
+每个版本通过 Actions 表单输入，不需要维护者本地创建或推送 Git Tag。版本号必须唯一；已发布版本不会被覆盖，已有 Tag 若指向其他提交也会被拒绝。重复运行同一版本仅允许继续处理指向同一源码提交的 Draft Release。
 
 Release 中的镜像只在构建 Runner 本地生成，再以文件附件形式上传。工作流不登录或推送镜像到 GHCR、Docker Hub 或其他 Registry；构建时仍会从上游获取 Dockerfile 指定的固定版本基础镜像。用户部署时无需访问镜像仓库。
 

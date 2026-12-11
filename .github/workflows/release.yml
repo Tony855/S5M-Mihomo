@@ -1,9 +1,13 @@
-name: Build offline Docker release
+name: Build s5m-mihomo image release
+run-name: Release ${{ inputs.version }} from ${{ github.ref_name }}
 
 on:
-  push:
-    tags:
-      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version, for example v1.0.0"
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -25,8 +29,20 @@ jobs:
           - arch: arm64
             platform: linux/arm64
     steps:
-      - name: Checkout tagged source
+      - name: Checkout selected source commit
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Validate requested release version
+        env:
+          TAG: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid version '$TAG'. Expected vMAJOR.MINOR.PATCH, optionally followed by a prerelease/build suffix." >&2
+            exit 1
+          fi
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
@@ -39,8 +55,8 @@ jobs:
         with:
           context: .
           platforms: ${{ matrix.platform }}
-          tags: s5m-mihomo:${{ github.ref_name }}
-          outputs: type=docker,dest=${{ runner.temp }}/s5m-mihomo-${{ github.ref_name }}-linux-${{ matrix.arch }}.tar
+          tags: s5m-mihomo:${{ inputs.version }}
+          outputs: type=docker,dest=${{ runner.temp }}/s5m-mihomo-${{ inputs.version }}-linux-${{ matrix.arch }}.tar
           cache-from: type=gha,scope=release-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=release-${{ matrix.arch }}
           provenance: false
@@ -49,7 +65,7 @@ jobs:
       - name: Load and verify archive architecture
         env:
           ARCH: ${{ matrix.arch }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ inputs.version }}
         run: |
           set -euo pipefail
           archive="${RUNNER_TEMP}/s5m-mihomo-${TAG}-linux-${ARCH}.tar"
@@ -62,7 +78,7 @@ jobs:
 
       - name: Runtime smoke test
         env:
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ inputs.version }}
         run: |
           set -euo pipefail
           docker run -d --name s5m-release-smoke \
@@ -88,7 +104,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: image-${{ matrix.arch }}
-          path: ${{ runner.temp }}/s5m-mihomo-${{ github.ref_name }}-linux-${{ matrix.arch }}.tar
+          path: ${{ runner.temp }}/s5m-mihomo-${{ inputs.version }}-linux-${{ matrix.arch }}.tar
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
@@ -98,6 +114,12 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout selected source commit
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
       - name: Download both architecture archives
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -107,7 +129,7 @@ jobs:
 
       - name: Verify release payload and create checksums
         env:
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ inputs.version }}
           SOURCE_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
@@ -129,23 +151,40 @@ jobs:
       - name: Create or resume draft Release and upload assets
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ inputs.version }}
+          SOURCE_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           if gh release view "$TAG" --json isDraft --jq '.isDraft' > release-draft-state.txt 2>/dev/null; then
             if [ "$(cat release-draft-state.txt)" = "false" ]; then
-              echo "Release $TAG is already published; leaving immutable release assets unchanged."
-              exit 0
+              echo "Release $TAG is already published. Choose a new version; published releases are never overwritten." >&2
+              exit 1
+            fi
+          fi
+
+          if git ls-remote --exit-code origin "refs/tags/$TAG" >/dev/null 2>&1; then
+            git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
+            tag_commit="$(git rev-list -n 1 "$TAG")"
+            if [ "$tag_commit" != "$SOURCE_SHA" ]; then
+              echo "Tag $TAG already points to $tag_commit, not selected source commit $SOURCE_SHA." >&2
+              exit 1
+            fi
+            if ! gh release view "$TAG" >/dev/null 2>&1; then
+              gh release create "$TAG" --draft --verify-tag --title "S5M-Mihomo $TAG" --generate-notes
             fi
           else
-            gh release create "$TAG" --draft --verify-tag --title "S5M-Mihomo $TAG" --generate-notes
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              echo "Release $TAG exists but its Git tag is missing; refusing to recreate it." >&2
+              exit 1
+            fi
+            gh release create "$TAG" --draft --target "$SOURCE_SHA" --title "S5M-Mihomo $TAG" --generate-notes
           fi
           gh release upload "$TAG" dist/*.tar dist/SHA256SUMS dist/release-manifest.json --clobber
 
       - name: Verify all Release assets before publishing
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ inputs.version }}
         run: |
           set -euo pipefail
           assets="$(gh release view "$TAG" --json assets --jq '[.assets[].name] | sort | join("\n")')"
@@ -155,5 +194,5 @@ jobs:
       - name: Publish Release after all assets are uploaded
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ inputs.version }}
         run: gh release edit "$TAG" --draft=false
