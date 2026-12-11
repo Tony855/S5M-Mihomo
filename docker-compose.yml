@@ -1,6 +1,6 @@
 services:
   s5m-mihomo:
-    image: ghcr.io/tony855/s5m-mihomo:latest
+    image: s5m-mihomo:${S5M_IMAGE_TAG:?Set S5M_IMAGE_TAG in .env to the imported Release version}
     container_name: s5m-mihomo
     restart: unless-stopped
     environment:
