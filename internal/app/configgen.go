@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -185,6 +186,12 @@ func parseCustomDNSUpstreams(raw string) ([]string, error) {
 		if err != nil || (u.Scheme != "https" && u.Scheme != "tls") || u.Hostname() == "" ||
 			u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 			return nil, fmt.Errorf("上游 DNS %q 无效：仅支持 https://DoH 或 tls://DoT 地址", server)
+		}
+		if port := u.Port(); port != "" {
+			portNumber, err := strconv.Atoi(port)
+			if err != nil || portNumber < 1 || portNumber > 65535 {
+				return nil, fmt.Errorf("上游 DNS %q 的端口必须在 1-65535 范围内", server)
+			}
 		}
 		if u.Scheme == "tls" && u.Path != "" {
 			return nil, fmt.Errorf("DoT 地址不能包含路径：%q", server)

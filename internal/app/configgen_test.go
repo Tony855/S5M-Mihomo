@@ -331,3 +331,30 @@ func TestBuildConfigUsesCustomDNSForPrimaryAndFallback(t *testing.T) {
 		t.Fatal("custom DNS configuration must replace built-in upstreams")
 	}
 }
+
+func TestParseCustomDNSUpstreamsRejectsOutOfRangePorts(t *testing.T) {
+	for _, raw := range []string{
+		"https://dns.example:0/dns-query",
+		"https://dns.example:65536/dns-query",
+		"tls://1.1.1.1:99999",
+	} {
+		t.Run(raw, func(t *testing.T) {
+			if _, err := parseCustomDNSUpstreams(raw); err == nil {
+				t.Fatalf("custom DNS upstream with invalid port %q was accepted", raw)
+			}
+		})
+	}
+}
+
+func TestParseCustomDNSUpstreamsAcceptsValidExplicitPorts(t *testing.T) {
+	for _, raw := range []string{
+		"https://dns.example:443/dns-query",
+		"tls://1.1.1.1:853",
+	} {
+		t.Run(raw, func(t *testing.T) {
+			if _, err := parseCustomDNSUpstreams(raw); err != nil {
+				t.Fatalf("valid custom DNS upstream %q rejected: %v", raw, err)
+			}
+		})
+	}
+}

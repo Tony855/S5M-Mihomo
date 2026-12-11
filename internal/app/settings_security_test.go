@@ -120,3 +120,37 @@ func TestUpdateSettingsRejectsUnknownKeysWithoutPartialWrites(t *testing.T) {
 		t.Fatalf("rejected request partially wrote settings: %#v", settings)
 	}
 }
+
+func TestUpdateSettingsRejectsCustomDNSOutOfRangePortWithoutPersisting(t *testing.T) {
+	for _, value := range []string{
+		"https://dns.example:0/dns-query",
+		"https://dns.example:65536/dns-query",
+		"tls://1.1.1.1:99999",
+	} {
+		t.Run(value, func(t *testing.T) {
+			store, err := OpenStore(t.TempDir() + "/settings.db")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer store.db.Close()
+			a := &App{store: store}
+			body := strings.ReplaceAll(
+				"{\"custom_dns_upstreams\":\"VALUE\"}",
+				"VALUE", value,
+			)
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodPut, "/api/v1/settings", strings.NewReader(body))
+			a.handleUpdateSettings(rec, req)
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("status=%d, want %d; body=%s", rec.Code, http.StatusBadRequest, rec.Body.String())
+			}
+			settings, err := store.GetSettings()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, exists := settings["custom_dns_upstreams"]; exists {
+				t.Fatal("invalid DNS upstream must not be persisted")
+			}
+		})
+	}
+}
