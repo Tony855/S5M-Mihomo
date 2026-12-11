@@ -5,7 +5,7 @@
 > 镜像 / Image: 从 GitHub Releases 下载对应架构的 Docker TAR 并本地导入 / Download the architecture-matched Docker TAR from GitHub Releases and load it locally  
 > 支持架构 / Architectures: `linux/amd64`, `linux/arm64`  
 > 数据目录 / Persistent data: `/data`  
- > Docker 离线下载、SHA256 校验、镜像导入及 Compose 部署的完整步骤见 [DOCKER_DEPLOYMENT_ZH.md](DOCKER_DEPLOYMENT_ZH.md)。本项目只通过 GitHub Releases 分发镜像，不使用 GHCR。  
+> Docker 离线下载、SHA256 校验、镜像导入及 Compose 部署的完整步骤见 [DOCKER_DEPLOYMENT_ZH.md](DOCKER_DEPLOYMENT_ZH.md)。本项目只通过 GitHub Releases 分发镜像，不使用 GHCR。  
 > For the full offline download, SHA256 verification, image import and Compose deployment procedure, see [DOCKER_DEPLOYMENT_ZH.md](DOCKER_DEPLOYMENT_ZH.md). Images are distributed through GitHub Releases only; GHCR is not used.
 > 本文以对应版本 Tag 的 Compose 与 RouterOS 示例为准。执行前请核对目标版本。  
 > This guide follows the Compose and RouterOS examples from the matching release tag.
