@@ -170,7 +170,6 @@ func TestParseTrustedProxyCIDRs(t *testing.T) {
 	}
 }
 
-
 func TestAuthImmediatelyEnforcesCurrentAccountState(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
