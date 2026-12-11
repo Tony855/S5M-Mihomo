@@ -169,3 +169,54 @@ func TestParseTrustedProxyCIDRs(t *testing.T) {
 		t.Fatal("invalid trusted proxy CIDR must fail startup validation")
 	}
 }
+
+
+func TestAuthImmediatelyEnforcesCurrentAccountState(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		updateSQL  string
+		wantStatus int
+	}{
+		{name: "disabled account", updateSQL: "UPDATE users SET enabled = 0 WHERE username = 'admin'", wantStatus: http.StatusUnauthorized},
+		{name: "demoted account", updateSQL: "UPDATE users SET role = 'operator' WHERE username = 'admin'", wantStatus: http.StatusForbidden},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store, err := OpenStore(t.TempDir() + "/admin.db")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer store.db.Close()
+
+			hash, err := bcrypt.GenerateFromPassword([]byte("valid-admin-password"), bcrypt.MinCost)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := store.CreateUser("admin", string(hash), "admin"); err != nil {
+				t.Fatal(err)
+			}
+			user, err := store.UserByUsername("admin")
+			if err != nil {
+				t.Fatal(err)
+			}
+			a := &App{store: store, jwtKey: []byte("test-secret")}
+			token, err := a.signToken(user)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := store.db.Exec(tc.updateSQL); err != nil {
+				t.Fatal(err)
+			}
+
+			called := false
+			handler := a.auth(func(http.ResponseWriter, *http.Request) { called = true })
+			req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/me", nil)
+			req.Header.Set("Authorization", "Bearer "+token)
+			rec := httptest.NewRecorder()
+			handler(rec, req)
+
+			if rec.Code != tc.wantStatus || called {
+				t.Fatalf("stale admin token status=%d called=%v, want status=%d; body=%s", rec.Code, called, tc.wantStatus, rec.Body.String())
+			}
+		})
+	}
+}
