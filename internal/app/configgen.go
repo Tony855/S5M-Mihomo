@@ -106,17 +106,13 @@ func indent(s, prefix string) string {
 }
 
 func (a *App) BuildConfig() (string, error) {
-	proxies, err := a.store.ListProxies()
-	if err != nil {
-		return "", err
-	}
 	secret, err := a.getOrCreateMihomoSecret("mihomo_secret_controller")
 	if err != nil {
 		return "", err
 	}
-	settings, err := a.store.GetSettings()
+	proxies, settings, err := a.store.ConfigInputs()
 	if err != nil {
-		return "", fmt.Errorf("读取运行设置失败: %w", err)
+		return "", fmt.Errorf("读取配置快照失败: %w", err)
 	}
 	yml, err := buildConfigFromProxiesWithDNS(proxies, secret, settings["custom_dns_upstreams"])
 	if err != nil {
