@@ -126,7 +126,6 @@ func TestValidateBackupDatabaseRejectsInvalidProxyRecords(t *testing.T) {
 				t.Fatal("backup with invalid proxy data must be rejected")
 			}
 		})
-		}
 	}
 }
 
