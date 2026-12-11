@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 
@@ -63,8 +64,9 @@ func OpenStore(path string) (*Store, error) {
 			return nil, fmt.Errorf("restrict SQLite %s permissions: %w", suffix, err)
 		}
 	}
-	dsn := "file:" + path + "?_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)"
-	db, err := sql.Open("sqlite", dsn)
+	dsnURL := url.URL{Scheme: "file", Path: path}
+	dsnURL.RawQuery = "_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)"
+	db, err := sql.Open("sqlite", dsnURL.String())
 	if err != nil {
 		return nil, err
 	}
