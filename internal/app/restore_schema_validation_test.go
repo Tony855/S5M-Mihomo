@@ -57,7 +57,6 @@ func TestValidateBackupDatabaseRejectsForeignKeyViolations(t *testing.T) {
 	}
 }
 
-
 func TestValidateBackupDatabaseRejectsBackupWithoutEnabledAdmin(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "operator-only.db")
 	store, err := OpenStore(path)
