@@ -212,6 +212,27 @@ func createSQLiteSnapshot(store *Store, backupDir, prefix string) (string, error
 		_ = os.Remove(path)
 		return "", err
 	}
+	// Make the snapshot contents and its directory entry durable before
+	// reporting a successful backup or using it as a pre-restore safety copy.
+	snapshot, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		_ = os.Remove(path)
+		return "", fmt.Errorf("打开数据库快照以同步失败: %w", err)
+	}
+	syncErr := snapshot.Sync()
+	closeErr := snapshot.Close()
+	if syncErr != nil || closeErr != nil {
+		_ = os.Remove(path)
+		if syncErr != nil {
+			return "", fmt.Errorf("同步数据库快照失败: %w", syncErr)
+		}
+		return "", fmt.Errorf("关闭数据库快照失败: %w", closeErr)
+	}
+	if err := syncDirectory(backupDir); err != nil {
+		_ = os.Remove(path)
+		_ = syncDirectory(backupDir)
+		return "", fmt.Errorf("同步数据库备份目录失败: %w", err)
+	}
 	return path, nil
 }
 
