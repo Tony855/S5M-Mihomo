@@ -40,10 +40,12 @@ test('admin can import, edit, delete proxies, and refresh system logs', async ({
   dialog = page.locator('.el-dialog').last();
   await dialog.locator('textarea').fill('e2e-import socks5 127.0.0.1 1083');
   await dialog.getByRole('button', { name: '导入' }).click();
+  await expect(dialog).toBeHidden();
   const importedRow = page.locator('.el-table__row').filter({ hasText: 'e2e-import' });
   await expect(importedRow).toBeVisible();
 
   page.once('dialog', dialogEvent => dialogEvent.accept());
+  await expect(row.locator('.btn-action-del')).toBeVisible();
   await row.locator('.btn-action-del').click();
   await expect(page.locator('.el-table__row').filter({ hasText: 'e2e-lifecycle-edited' })).toHaveCount(0);
 
