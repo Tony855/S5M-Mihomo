@@ -20,7 +20,7 @@ S5M-Mihomo 使用一个 Docker 镜像、一个容器运行管理程序和 Mihomo
 6. 创建 Draft Release，上传全部附件并完成校验后发布。
 7. 用户下载匹配架构的 TAR 包，通过 `docker load` 导入本机 Docker。
 
-Release 中的镜像只在构建 Runner 本地生成，再以文件附件形式上传。不会登录 GHCR、Docker Hub 或其他镜像仓库。
+Release 中的镜像只在构建 Runner 本地生成，再以文件附件形式上传。工作流不登录或推送镜像到 GHCR、Docker Hub 或其他 Registry；构建时仍会从上游获取 Dockerfile 指定的固定版本基础镜像。用户部署时无需访问镜像仓库。
 
 ## 2. 端口与安全边界
 
@@ -434,4 +434,4 @@ df -h
 7. Check `docker compose ps`, logs, and `http://127.0.0.1:8080/api/v1/health`.
 8. Persist and back up `./data`. Never delete it to troubleshoot a login issue.
 9. Optional TUN is Linux-only and uses `docker-compose.tun.yml`; RouterOS uses VETH, not this TUN profile.
-10. There is no GHCR or other registry dependency in this release workflow.
+10. The release workflow performs no registry login or image push; the build still fetches the pinned base images from upstream registries.
