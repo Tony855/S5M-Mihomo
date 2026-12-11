@@ -6,7 +6,7 @@ Single-image Mihomo management system: Go administrator control plane and Mihomo
 - `linux/amd64` (RouterOS x86 and standard AMD64)
 - `linux/arm64` (RouterOS ARM64 and standard ARM64)
 
-Image: `ghcr.io/tony855/s5m-mihomo:latest` (multi-architecture manifest).
+Images are distributed as architecture-specific Docker TAR archives attached to [GitHub Releases](https://github.com/Tony855/S5M-Mihomo/releases). No container registry is used.
 
 ## One-container process model
 - S6 Overlay `/init` is PID 1.
@@ -18,8 +18,9 @@ Image: `ghcr.io/tony855/s5m-mihomo:latest` (multi-architecture manifest).
 Set a unique first-start password of at least 12 characters, then run:
 
 ```sh
+export S5M_IMAGE_TAG=vX.Y.Z
 export S5M_ADMIN_PASSWORD="replace-with-a-long-unique-password"
-docker compose up -d
+docker compose up -d --pull never
 ```
 
 Management UI: `http://127.0.0.1:8080`; proxy mixed port `7890`; DNS `5353/tcp,udp`. Docker Compose binds all published ports to loopback by default so the unauthenticated proxy and DNS listener are not exposed publicly. For LAN access, set `S5M_WEB_BIND`, `S5M_PROXY_BIND`, and `S5M_DNS_BIND` to a specific trusted host address (or `0.0.0.0` only behind a restrictive firewall). TUN is disabled by default.
@@ -55,6 +56,6 @@ On first startup the app removes Agent authorization settings, Agent-only tables
 
 ## Installation and deployment manual / 安装部署手册
 
-See the detailed [Chinese-English installation, deployment and configuration guide](docs/INSTALL_DEPLOY_CONFIG_ZH_EN.md) for Linux Docker, optional Linux TUN, RouterOS VETH, DNS, reverse proxy, upgrades, backups and troubleshooting.
+See the [detailed offline Docker deployment manual](docs/DOCKER_DEPLOYMENT_ZH.md) and the [Chinese-English installation, deployment and configuration guide](docs/INSTALL_DEPLOY_CONFIG_ZH_EN.md). Download architecture-matched image TAR files from [GitHub Releases](https://github.com/Tony855/S5M-Mihomo/releases); GHCR is not used.
 
-详细的[中英文安装、部署与配置手册](docs/INSTALL_DEPLOY_CONFIG_ZH_EN.md)涵盖 Linux Docker、可选 Linux TUN、RouterOS VETH、DNS、反向代理、升级备份及故障排查。
+[Docker 离线部署详细手册](docs/DOCKER_DEPLOYMENT_ZH.md)介绍 Release 下载、SHA256 校验、镜像导入、Compose 启动、网络、安全、升级和备份。镜像仅通过 GitHub Releases 分发，不使用 GHCR。
