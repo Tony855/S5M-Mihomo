@@ -5,8 +5,10 @@
 > 镜像 / Image: 从 GitHub Releases 下载对应架构的 Docker TAR 并本地导入 / Download the architecture-matched Docker TAR from GitHub Releases and load it locally  
 > 支持架构 / Architectures: `linux/amd64`, `linux/arm64`  
 > 数据目录 / Persistent data: `/data`  
-> 本文以仓库当前 `main` 分支的 Compose 与 RouterOS 示例为准。执行前请先核对目标版本的配置。  
-> This guide follows the repository's current `main` Compose and RouterOS examples. Verify the target release before deployment.
+ > Docker 离线下载、SHA256 校验、镜像导入及 Compose 部署的完整步骤见 [DOCKER_DEPLOYMENT_ZH.md](DOCKER_DEPLOYMENT_ZH.md)。本项目只通过 GitHub Releases 分发镜像，不使用 GHCR。  
+> For the full offline download, SHA256 verification, image import and Compose deployment procedure, see [DOCKER_DEPLOYMENT_ZH.md](DOCKER_DEPLOYMENT_ZH.md). Images are distributed through GitHub Releases only; GHCR is not used.
+> 本文以对应版本 Tag 的 Compose 与 RouterOS 示例为准。执行前请核对目标版本。  
+> This guide follows the Compose and RouterOS examples from the matching release tag.
 
 ---
 
@@ -96,7 +98,7 @@ sudo chown "$USER":"$USER" /opt/s5m-mihomo
 cd /opt/s5m-mihomo
 ```
 
-Download or copy the `docker-compose.yml` from the same release tag into this directory. Download the matching architecture TAR from GitHub Releases, verify its SHA256, and import it with `docker load`. Do not replace it with an unrelated Compose example. The deployment directory should contain:
+Download or copy the `docker-compose.yml` from the same release tag into this directory. Download the matching architecture TAR and `SHA256SUMS` from that GitHub Release, verify the selected file, and import it with `docker load`. Do not replace it with an unrelated Compose example. The deployment directory should contain:
 
 下载或复制仓库中的 `docker-compose.yml` 到该目录。不要用其他项目的 Compose 文件替代。目录结构示例：
 
@@ -105,6 +107,8 @@ Download or copy the `docker-compose.yml` from the same release tag into this di
 ├── docker-compose.yml
 └── data/                 # created on first start; persistent
 ```
+
+Before creating the environment variables, import the versioned image archive and set the same version in `.env`. The full commands are in [the offline Docker manual](DOCKER_DEPLOYMENT_ZH.md). The Compose file requires a local image tag and will not pull from a registry. / 设置环境变量前，先导入版本化镜像包，并在 `.env` 中设置相同版本。完整命令见[Docker 离线部署手册](DOCKER_DEPLOYMENT_ZH.md)。Compose 要求本地镜像标签，不会从镜像仓库拉取。
 
 ### 3.2 Set the initial password / 设置初始管理员密码
 
@@ -466,6 +470,8 @@ tar -tzf s5m-data-YYYYMMDD-HHMMSS.tar.gz | head
 ### 10.2 Upgrade image / 升级镜像
 
 ```sh
+# Download and verify the matching Release asset first.
+grep 's5m-mihomo-vX.Y.Z-linux-ARCH.tar' SHA256SUMS | sha256sum -c -
 docker load --input s5m-mihomo-vX.Y.Z-linux-ARCH.tar
 # Set S5M_IMAGE_TAG=vX.Y.Z in .env, then:
 docker compose up -d --pull never
