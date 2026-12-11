@@ -6,7 +6,7 @@ Single-image Mihomo management system: Go administrator control plane and Mihomo
 - `linux/amd64` (RouterOS x86 and standard AMD64)
 - `linux/arm64` (RouterOS ARM64 and standard ARM64)
 
-Images are distributed as architecture-specific Docker TAR archives attached to [GitHub Releases](https://github.com/Tony855/S5M-Mihomo/releases). No container registry is used.
+Images are distributed as architecture-specific Docker TAR archives attached to [GitHub Releases](https://github.com/Tony855/S5M-Mihomo/releases). No registry image publishing or runtime image pull is required.
 
 ## One-container process model
 - S6 Overlay `/init` is PID 1.
