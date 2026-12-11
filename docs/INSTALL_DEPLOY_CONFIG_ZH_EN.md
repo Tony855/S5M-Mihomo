@@ -81,10 +81,9 @@ Supported CPU mappings / CPU 架构对应关系:
 
 ### RouterOS / RouterOS 路由器
 
-Use a RouterOS device whose container runtime supports the image architecture: x86_64 or ARM64. ARM32-only devices are not supported by the published images. Install the matching Container package and prepare writable external storage. Container mode is disabled by default. Enable it with `/system/device-mode/update container=yes`; within the confirmation window, physically confirm the change using the device button or power-cycle procedure required by the installed RouterOS version. A normal software reboot alone may cancel the pending change. Do not proceed until container mode is confirmed enabled.\n\n使用支持 x86_64 或 ARM64 的 RouterOS 设备。仅支持 ARM32 的设备不受支持。安装匹配的 Container 软件包并准备可写外置存储。Container 模式默认关闭，使用 `/system/device-mode/update container=yes` 启用；随后必须在规定时间内按设备要求通过实体按键或断电重启确认。单纯软件重启可能取消待确认变更。确认 Container 模式已启用后再继续。
+Use a RouterOS device whose container runtime supports the image architecture: x86_64 or ARM64. ARM32-only devices are not supported by the published images. Install the matching Container package and prepare writable external storage. Container mode is disabled by default. Enable it with `/system/device-mode/update container=yes`; within the confirmation window, physically confirm the change using the device button or power-cycle procedure required by the installed RouterOS version. A normal software reboot alone may cancel the pending change. Do not proceed until container mode is confirmed enabled.
 
-RouterOS 设备必须支持本项目发布的 x86_64 或 ARM64 镜像；仅支持 ARM32 的设备不受支持。安装匹配版本的 Container 软件包，按设备要求启用容器模式，并准备可写外置存储。启用 RouterOS 容器模式可能要求现场物理确认或重启，请遵循当前 RouterOS 版本的 MikroTik 官方流程。
-
+使用支持 x86_64 或 ARM64 的 RouterOS 设备。仅支持 ARM32 的设备不受支持。安装匹配的 Container 软件包并准备可写外置存储。Container 模式默认关闭，使用 `/system/device-mode/update container=yes` 启用；随后必须在规定时间内按设备要求通过实体按键或断电重启确认。单纯软件重启可能取消待确认变更。确认 Container 模式已启用后再继续。
 ---
 
 ## 3. Linux Docker 默认部署 / Linux Docker default deployment
