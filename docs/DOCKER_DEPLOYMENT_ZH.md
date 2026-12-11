@@ -13,7 +13,7 @@ S5M-Mihomo 使用一个 Docker 镜像、一个容器运行管理程序和 Mihomo
 发布流程（手动触发 CI）：
 
 1. 将准备发布的代码合并到 `main`，确保主分支 CI 通过。
-2. 打开仓库 **Actions → Build offline Docker release → Run workflow**。
+2. 打开仓库 **Actions → Build s5m-mihomo image release → Run workflow**。
 3. 在 `Use workflow from` 选择 `main`，在 `version` 输入版本号，例如 `v1.0.0`（必须使用 `vMAJOR.MINOR.PATCH` 格式，可带预发布后缀）。
 4. 点击 **Run workflow**。CI 从所选分支当前提交构建 AMD64 和 ARM64 镜像。
 5. 每个架构独立执行镜像架构检查和容器启动健康检查；任一架构失败都不会发布 Release。
