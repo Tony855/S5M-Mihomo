@@ -694,6 +694,7 @@ func (a *App) handleImportProxies(w http.ResponseWriter, r *http.Request) {
 		}
 		baseName := p.Name
 		inserted := false
+		var insertErr error
 		for suffix := 1; suffix <= 501; suffix++ {
 			p.Name = baseName
 			if suffix > 1 {
@@ -701,7 +702,7 @@ func (a *App) handleImportProxies(w http.ResponseWriter, r *http.Request) {
 			}
 			created, err := a.store.CreateProxyIfNameAvailable(&p)
 			if err != nil {
-				failReasons = append(failReasons, fmt.Sprintf("第 %d 条保存失败：%v", i+1, err))
+				insertErr = err
 				break
 			}
 			if created {
@@ -710,7 +711,9 @@ func (a *App) handleImportProxies(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if !inserted {
-			if len(failReasons) == 0 || !strings.Contains(failReasons[len(failReasons)-1], fmt.Sprintf("第 %d 条", i+1)) {
+			if insertErr != nil {
+				failReasons = append(failReasons, fmt.Sprintf("第 %d 条保存失败：%v", i+1, insertErr))
+			} else {
 				failReasons = append(failReasons, fmt.Sprintf("第 %d 条失败：无法分配不重复的代理名称", i+1))
 			}
 			continue
