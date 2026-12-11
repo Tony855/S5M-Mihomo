@@ -319,20 +319,30 @@ docker compose down
 
 ## 12. 升级到新版本
 
-升级前先备份数据库与配置。然后下载新版本对应架构 TAR、`SHA256SUMS` 和 Compose 文件。只校验本机架构对应的那一行，避免因为没有下载另一架构的 TAR 而产生缺文件错误。
+升级前先确定目标 Release 版本与本机架构，下载新版本对应 TAR、`SHA256SUMS` 和同一 Tag 的 Compose 文件。只校验本机架构对应的那一行，避免因为没有下载另一架构的 TAR 而产生缺文件错误。
 
 ```sh
+NEW_VERSION=v1.0.1
+ARCH=amd64  # ARM64 主机改为 arm64
+
+curl -fL -o "s5m-mihomo-${NEW_VERSION}-linux-${ARCH}.tar" \
+  "https://github.com/Tony855/S5M-Mihomo/releases/download/${NEW_VERSION}/s5m-mihomo-${NEW_VERSION}-linux-${ARCH}.tar"
+curl -fL -o SHA256SUMS \
+  "https://github.com/Tony855/S5M-Mihomo/releases/download/${NEW_VERSION}/SHA256SUMS"
+curl -fL -o docker-compose.yml \
+  "https://raw.githubusercontent.com/Tony855/S5M-Mihomo/${NEW_VERSION}/docker-compose.yml"
+grep "s5m-mihomo-${NEW_VERSION}-linux-${ARCH}.tar" SHA256SUMS | sha256sum -c -
+
 # 先停止服务，确保 SQLite 文件处于一致状态
 docker compose down
 
 # 备份数据目录（在部署目录执行）
 tar --xattrs --numeric-owner -czf "s5m-data-backup-$(date +%Y%m%d-%H%M%S).tar.gz" data
 
-# 导入新镜像
+# 导入新镜像并更新 .env 版本
 docker load --input "s5m-mihomo-${NEW_VERSION}-linux-${ARCH}.tar"
+sed -i "s/^S5M_IMAGE_TAG=.*/S5M_IMAGE_TAG=${NEW_VERSION}/" .env
 
-# 更新 .env 中的 S5M_IMAGE_TAG 为新版本
-# 更新 docker-compose.yml 到同一版本 Tag
 docker compose config
 docker compose up -d --pull never
 docker compose ps
